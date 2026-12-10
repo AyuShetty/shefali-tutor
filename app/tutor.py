@@ -18,7 +18,7 @@ from app.db import (
     load_env_file,
 )
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 CRISIS_KEYWORDS = (
     "exam tomorrow",
