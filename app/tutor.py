@@ -405,7 +405,7 @@ def chat(
         source=source,
         mode=resolved_mode,
         subject=subject,
-        image_data=image_data,
+        image_data=None,  # Ephemeral: never persist uploaded photos in SQLite
     )
 
     system_prompt = _build_system_prompt(resolved_mode, subject=subject)
