@@ -7,7 +7,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query
+import httpx
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -34,6 +35,11 @@ from app.db import (
 )
 from app.notifications import send_feedback_whatsapp_alert
 from app.scheduler import auto_reschedule_missed
+from app.telegram_handler import (
+    DEFAULT_PUBLIC_URL,
+    _tg_call,
+    handle_message as handle_telegram_message,
+)
 from app.tutor import chat as tutor_chat
 from app.tutor import generate_flashcards as tutor_generate_flashcards
 from app.tutor import generate_practice as tutor_generate_practice
@@ -149,6 +155,10 @@ class SettingsUpdate(BaseModel):
 class FeedbackCreate(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
     source: str = Field(default="web", max_length=40)
+
+
+class SetWebhookRequest(BaseModel):
+    webhook_url: str | None = None
 
 
 # --- Routes ---
@@ -387,3 +397,56 @@ def api_create_feedback(req: FeedbackCreate) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     notified = send_feedback_whatsapp_alert(item)
     return {"feedback": item, "notified": notified}
+
+
+# --- Telegram Webhook Endpoints ---
+
+
+@app.get("/api/telegram/webhook")
+def api_telegram_webhook_status() -> dict[str, Any]:
+    load_env_file()
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    public_url = (os.getenv("APP_PUBLIC_URL", DEFAULT_PUBLIC_URL).strip() or DEFAULT_PUBLIC_URL).rstrip("/")
+    return {
+        "status": "ok",
+        "webhook_active": True,
+        "telegram_configured": bool(token),
+        "webhook_url": f"{public_url}/api/telegram/webhook",
+    }
+
+
+@app.post("/api/telegram/webhook")
+def api_telegram_webhook(update: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    load_env_file()
+    init_db()
+    msg = update.get("message")
+    if not isinstance(msg, dict):
+        return {"ok": True, "handled": False, "reason": "no_message"}
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    with httpx.Client(timeout=45.0) as client:
+        outcome = handle_telegram_message(client, token, msg)
+    return {"ok": True, **outcome}
+
+
+@app.post("/api/telegram/set-webhook")
+def api_telegram_set_webhook(req: SetWebhookRequest | None = Body(default=None)) -> dict[str, Any]:
+    load_env_file()
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(status_code=400, detail="TELEGRAM_BOT_TOKEN is not set")
+
+    public_url = (os.getenv("APP_PUBLIC_URL", DEFAULT_PUBLIC_URL).strip() or DEFAULT_PUBLIC_URL).rstrip("/")
+    default_url = f"{public_url}/api/telegram/webhook"
+    target_url = (req.webhook_url.strip() if req and req.webhook_url else "") or default_url
+
+    with httpx.Client(timeout=20.0) as client:
+        result = _tg_call(
+            client,
+            token,
+            "setWebhook",
+            {"url": target_url, "allowed_updates": ["message"]},
+        )
+    if not result.get("ok"):
+        raise HTTPException(status_code=502, detail=f"Telegram setWebhook failed: {result}")
+    return {"ok": True, "webhook_url": target_url, "telegram": result}
