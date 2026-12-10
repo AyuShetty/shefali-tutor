@@ -146,12 +146,20 @@ class SettingsUpdate(BaseModel):
 # --- Routes ---
 
 
+@app.middleware("http")
+async def add_no_store_headers(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/", include_in_schema=False)
 async def serve_home() -> FileResponse:
     index_path = STATIC_DIR / "index.html"
     if not index_path.exists():
         raise HTTPException(status_code=404, detail="static/index.html not found")
-    return FileResponse(str(index_path))
+    return FileResponse(str(index_path), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")
@@ -237,17 +245,23 @@ def api_list_tasks(
 @app.post("/api/tasks", status_code=201)
 def api_create_task(req: TaskCreate) -> dict[str, Any]:
     init_db()
-    task = create_task(req.model_dump())
-    return {"task": task}
+    try:
+        task = create_task(req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"task": task, "tasks": list_tasks()}
 
 
 @app.patch("/api/tasks/{task_id}")
 def api_update_task(task_id: int, req: TaskUpdate) -> dict[str, Any]:
     init_db()
-    updated = update_task(task_id, req.model_dump(exclude_unset=True))
+    try:
+        updated = update_task(task_id, req.model_dump(exclude_unset=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail="Task not found")
-    return {"task": updated}
+    return {"task": updated, "tasks": list_tasks()}
 
 
 @app.delete("/api/tasks/{task_id}")
@@ -256,7 +270,7 @@ def api_delete_task(task_id: int) -> dict[str, Any]:
     ok = delete_task(task_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Task not found")
-    return {"deleted": True, "id": task_id}
+    return {"deleted": True, "id": task_id, "tasks": list_tasks()}
 
 
 @app.post("/api/tasks/reschedule")

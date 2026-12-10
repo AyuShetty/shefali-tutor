@@ -136,6 +136,11 @@ def init_db() -> None:
                 extra_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             """
         )
 
@@ -144,10 +149,14 @@ def init_db() -> None:
         if "image_data" not in msg_cols:
             conn.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
 
+        # Check existing state BEFORE seeding so older DBs don't get re-seeded if emptied
+        existing_config = conn.execute("SELECT id FROM schedule_config WHERE id = 1").fetchone()
+        meta_rows = conn.execute("SELECT key, value FROM meta").fetchall()
+        meta = {r["key"]: r["value"] for r in meta_rows}
+
         # Seed schedule_config if empty
-        row = conn.execute("SELECT id FROM schedule_config WHERE id = 1").fetchone()
         now_iso = datetime.now().isoformat(timespec="seconds")
-        if row is None:
+        if existing_config is None:
             extra = {
                 "student_name": DEFAULT_SCHEDULE_CONFIG["student_name"],
                 "college": DEFAULT_SCHEDULE_CONFIG["college"],
@@ -172,142 +181,150 @@ def init_db() -> None:
                 ),
             )
 
-        # Seed starter tasks if completely empty
+        # Seed starter tasks ONCE on initial fresh DB creation (never re-seed if user deleted all tasks)
         task_count = conn.execute("SELECT COUNT(*) AS c FROM tasks").fetchone()["c"]
-        if task_count == 0:
-            today = date.today()
-            starter_tasks = [
-                (
-                    "Asphyxial Deaths: Hanging vs Strangulation (10M Essay)",
-                    "FMT",
-                    (today + timedelta(days=3)).isoformat(),
-                    today.isoformat(),
-                    "portion",
-                    "pending",
-                    "high",
-                    "Narayan Reddy Ch. 14 + Biswas table comparison",
-                ),
-                (
-                    "CSOM: Tubotympanic vs Atticoantral (10M + Viva)",
-                    "ENT",
-                    (today + timedelta(days=4)).isoformat(),
-                    today.isoformat(),
-                    "portion",
-                    "pending",
-                    "high",
-                    "Dhingra Ch. 11 + Tuning fork tests",
-                ),
-                (
-                    "Primary Open Angle Glaucoma vs Angle Closure",
-                    "Ophthalmology",
-                    (today + timedelta(days=5)).isoformat(),
-                    (today + timedelta(days=1)).isoformat(),
-                    "portion",
-                    "pending",
-                    "medium",
-                    "Sanjeev Kumar Mittal - Visual field defects & drugs",
-                ),
-                (
-                    "Epidemiological Study Designs & Screening Tests",
-                    "PSM",
-                    (today + timedelta(days=6)).isoformat(),
-                    (today + timedelta(days=1)).isoformat(),
-                    "portion",
-                    "pending",
-                    "medium",
-                    "Suryakantha & Park - 2x2 table Sensitivity/Specificity",
-                ),
-                (
-                    "ENT Morning Posting Case Sheet: Deviated Nasal Septum",
-                    "Posting",
-                    (today + timedelta(days=2)).isoformat(),
-                    today.isoformat(),
-                    "posting",
-                    "pending",
-                    "medium",
-                    "BGS Global OPD logbook sign-off",
-                ),
-                (
-                    "20 NEET PG PYQs: Toxicology & Ophthalmology",
-                    "NEET PG",
-                    (today + timedelta(days=7)).isoformat(),
-                    (today + timedelta(days=2)).isoformat(),
-                    "neet_pg",
-                    "pending",
-                    "low",
-                    "Timed review + bookmark wrong answers",
-                ),
-            ]
-            for title, subj, due, sched, ttype, status, prio, notes in starter_tasks:
-                conn.execute(
-                    """
-                    INSERT INTO tasks (title, subject, due_date, scheduled_date, task_type, status, priority, notes, rescheduled_count, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-                    """,
-                    (title, subj, due, sched, ttype, status, prio, notes, now_iso, now_iso),
-                )
+        if "seeded_tasks" not in meta:
+            if existing_config is None and task_count == 0:
+                today = date.today()
+                starter_tasks = [
+                    (
+                        "Asphyxial Deaths: Hanging vs Strangulation (10M Essay)",
+                        "FMT",
+                        (today + timedelta(days=3)).isoformat(),
+                        today.isoformat(),
+                        "portion",
+                        "pending",
+                        "high",
+                        "Narayan Reddy Ch. 14 + Biswas table comparison",
+                    ),
+                    (
+                        "CSOM: Tubotympanic vs Atticoantral (10M + Viva)",
+                        "ENT",
+                        (today + timedelta(days=4)).isoformat(),
+                        today.isoformat(),
+                        "portion",
+                        "pending",
+                        "high",
+                        "Dhingra Ch. 11 + Tuning fork tests",
+                    ),
+                    (
+                        "Primary Open Angle Glaucoma vs Angle Closure",
+                        "Ophthalmology",
+                        (today + timedelta(days=5)).isoformat(),
+                        (today + timedelta(days=1)).isoformat(),
+                        "portion",
+                        "pending",
+                        "medium",
+                        "Sanjeev Kumar Mittal - Visual field defects & drugs",
+                    ),
+                    (
+                        "Epidemiological Study Designs & Screening Tests",
+                        "PSM",
+                        (today + timedelta(days=6)).isoformat(),
+                        (today + timedelta(days=1)).isoformat(),
+                        "portion",
+                        "pending",
+                        "medium",
+                        "Suryakantha & Park - 2x2 table Sensitivity/Specificity",
+                    ),
+                    (
+                        "ENT Morning Posting Case Sheet: Deviated Nasal Septum",
+                        "Posting",
+                        (today + timedelta(days=2)).isoformat(),
+                        today.isoformat(),
+                        "posting",
+                        "pending",
+                        "medium",
+                        "BGS Global OPD logbook sign-off",
+                    ),
+                    (
+                        "20 NEET PG PYQs: Toxicology & Ophthalmology",
+                        "NEET PG",
+                        (today + timedelta(days=7)).isoformat(),
+                        (today + timedelta(days=2)).isoformat(),
+                        "neet_pg",
+                        "pending",
+                        "low",
+                        "Timed review + bookmark wrong answers",
+                    ),
+                ]
+                for title, subj, due, sched, ttype, status, prio, notes in starter_tasks:
+                    conn.execute(
+                        """
+                        INSERT INTO tasks (title, subject, due_date, scheduled_date, task_type, status, priority, notes, rescheduled_count, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                        """,
+                        (title, subj, due, sched, ttype, status, prio, notes, now_iso, now_iso),
+                    )
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_tasks', '1')")
 
-        # Seed starter flashcards if completely empty
+        # Seed starter flashcards ONCE on fresh DB creation
         card_count = conn.execute("SELECT COUNT(*) AS c FROM flashcards").fetchone()["c"]
-        if card_count == 0:
-            starter_cards = [
-                (
-                    "FMT",
-                    "Asphyxial Deaths",
-                    "What is the classic difference in ligature mark between Hanging and Ligature Strangulation?",
-                    "Hanging: Oblique, non-continuous (absent over knot/hair), high up above thyroid cartilage, parchmentized base.\nStrangulation: Horizontal, completely encircling neck, low down at/below thyroid cartilage, ecchymosed base.",
-                    "Narayan Reddy & Gautam Biswas (Mechanical Asphyxia)",
-                ),
-                (
-                    "ENT",
-                    "Tuning Fork Tests",
-                    "What does Rinne Negative + Weber lateralized to the diseased ear indicate?",
-                    "Conductive Hearing Loss (BC > AC in the affected ear). Seen in CSOM, Otosclerosis, Wax, Serous Otitis Media.",
-                    "Dhingra - Assessment of Hearing",
-                ),
-                (
-                    "Ophthalmology",
-                    "Glaucoma",
-                    "Name the classic triad of Congenital Glaucoma (Buphthalmos) and Haab's striae.",
-                    "Triad: Photophobia, Blepharospasm, Lacrimation (epiphora).\nHaab's striae = horizontal curvilinear breaks in Descemet's membrane due to corneal stretching.",
-                    "Sanjeev Kumar Mittal - Glaucoma",
-                ),
-                (
-                    "PSM",
-                    "Biostatistics & Screening",
-                    "How does Prevalence affect Positive Predictive Value (PPV)?",
-                    "PPV is directly proportional to Prevalence! Higher disease prevalence -> Higher PPV (even if sensitivity & specificity stay constant). Sensitivity & specificity do NOT depend on prevalence.",
-                    "Park & Suryakantha - Screening for Disease",
-                ),
-            ]
-            for subj, topic, front, back, ref in starter_cards:
+        if "seeded_flashcards" not in meta:
+            if existing_config is None and card_count == 0:
+                starter_cards = [
+                    (
+                        "FMT",
+                        "Asphyxial Deaths",
+                        "What is the classic difference in ligature mark between Hanging and Ligature Strangulation?",
+                        "Hanging: Oblique, non-continuous (absent over knot/hair), high up above thyroid cartilage, parchmentized base.\nStrangulation: Horizontal, completely encircling neck, low down at/below thyroid cartilage, ecchymosed base.",
+                        "Narayan Reddy & Gautam Biswas (Mechanical Asphyxia)",
+                    ),
+                    (
+                        "ENT",
+                        "Tuning Fork Tests",
+                        "What does Rinne Negative + Weber lateralized to the diseased ear indicate?",
+                        "Conductive Hearing Loss (BC > AC in the affected ear). Seen in CSOM, Otosclerosis, Wax, Serous Otitis Media.",
+                        "Dhingra - Assessment of Hearing",
+                    ),
+                    (
+                        "Ophthalmology",
+                        "Glaucoma",
+                        "Name the classic triad of Congenital Glaucoma (Buphthalmos) and Haab's striae.",
+                        "Triad: Photophobia, Blepharospasm, Lacrimation (epiphora).\nHaab's striae = horizontal curvilinear breaks in Descemet's membrane due to corneal stretching.",
+                        "Sanjeev Kumar Mittal - Glaucoma",
+                    ),
+                    (
+                        "PSM",
+                        "Biostatistics & Screening",
+                        "How does Prevalence affect Positive Predictive Value (PPV)?",
+                        "PPV is directly proportional to Prevalence! Higher disease prevalence -> Higher PPV (even if sensitivity & specificity stay constant). Sensitivity & specificity do NOT depend on prevalence.",
+                        "Park & Suryakantha - Screening for Disease",
+                    ),
+                ]
+                for subj, topic, front, back, ref in starter_cards:
+                    conn.execute(
+                        """
+                        INSERT INTO flashcards (subject, topic, front, back, textbook_ref, mastery, created_at)
+                        VALUES (?, ?, ?, ?, ?, 0, ?)
+                        """,
+                        (subj, topic, front, back, ref, now_iso),
+                    )
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_flashcards', '1')")
+
+        # Seed a warm welcome message ONCE on fresh DB creation
+        msg_count = conn.execute("SELECT COUNT(*) AS c FROM messages").fetchone()["c"]
+        if "seeded_welcome" not in meta:
+            if existing_config is None and msg_count == 0:
+                welcome = (
+                    "Hii Shefali! 🐷💖🐱 Welcome to your cozy RGUHS 3rd Year MBBS study den at BGS Global!\n\n"
+                    "I'm synced across your **Web Den** and **Telegram** so you can study on the couch, in OPD postings, or before internals.\n\n"
+                    "Ask me any **FMT, PSM, ENT, or Ophthalmology** topic and I'll give you:\n"
+                    "1. **Core Concept ('Why')**\n"
+                    "2. **RGUHS 10/5-Marker Answer ('How to Write')** grounded in *Narayan Reddy, Biswas, Suryakantha, Park, Dhingra & Sanjeev Kumar Mittal*\n"
+                    "3. **Viva Questions, Mnemonics & NEET PG Pearls**\n\n"
+                    "Need a cram session? Tap **🚨 Crisis Mode**. Confused? Tap **🧸 Simplify**. In the wards? Tap **🩺 Clinical**!"
+                )
                 conn.execute(
                     """
-                    INSERT INTO flashcards (subject, topic, front, back, textbook_ref, mastery, created_at)
-                    VALUES (?, ?, ?, ?, ?, 0, ?)
+                    INSERT INTO messages (role, content, source, mode, subject, created_at)
+                    VALUES ('assistant', ?, 'web', 'normal', '', ?)
                     """,
-                    (subj, topic, front, back, ref, now_iso),
+                    (welcome, now_iso),
                 )
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_welcome', '1')")
 
-        # Seed a warm welcome message if messages table is empty
-        msg_count = conn.execute("SELECT COUNT(*) AS c FROM messages").fetchone()["c"]
-        if msg_count == 0:
-            welcome = (
-                "Hii Shefali! 🐷💖🐱 Welcome to your cozy RGUHS 3rd Year MBBS study den at BGS Global!\n\n"
-                "I'm synced across your **Web Den** and **Telegram** so you can study on the couch, in OPD postings, or before internals.\n\n"
-                "Ask me any **FMT, PSM, ENT, or Ophthalmology** topic and I'll give you:\n"
-                "1. **Core Concept ('Why')**\n"
-                "2. **RGUHS 10/5-Marker Answer ('How to Write')** grounded in *Narayan Reddy, Biswas, Suryakantha, Park, Dhingra & Sanjeev Kumar Mittal*\n"
-                "3. **Viva Questions, Mnemonics & NEET PG Pearls**\n\n"
-                "Need a cram session? Tap **🚨 Crisis Mode**. Confused? Tap **🧸 Simplify**. In the wards? Tap **🩺 Clinical**!"
-            )
-            conn.execute(
-                """
-                INSERT INTO messages (role, content, source, mode, subject, created_at)
-                VALUES ('assistant', ?, 'web', 'normal', '', ?)
-                """,
-                (welcome, now_iso),
-            )
+        conn.commit()
 
 
 # --- Messages helpers ---
@@ -386,8 +403,14 @@ def list_tasks(
 
 def create_task(data: dict[str, Any]) -> dict[str, Any]:
     """Create a task and return it."""
+    title = (data.get("title") or "").strip()
+    if not title:
+        raise ValueError("Task title cannot be empty")
     now_iso = datetime.now().isoformat(timespec="seconds")
     today_iso = date.today().isoformat()
+    due_date = (data.get("due_date") or "").strip() or None
+    scheduled_date = (data.get("scheduled_date") or "").strip() or today_iso
+    notes = (data.get("notes") or "").strip()
     with get_conn() as conn:
         cur = conn.execute(
             """
@@ -395,18 +418,19 @@ def create_task(data: dict[str, Any]) -> dict[str, Any]:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
             """,
             (
-                data["title"],
+                title,
                 data.get("subject", "Other"),
-                data.get("due_date") or None,
-                data.get("scheduled_date") or today_iso,
+                due_date,
+                scheduled_date,
                 data.get("task_type", "portion"),
                 data.get("status", "pending"),
                 data.get("priority", "medium"),
-                data.get("notes", ""),
+                notes,
                 now_iso,
                 now_iso,
             ),
         )
+        conn.commit()
         row = conn.execute("SELECT * FROM tasks WHERE id = ?", (cur.lastrowid,)).fetchone()
         return dict(row)
 
@@ -414,7 +438,23 @@ def create_task(data: dict[str, Any]) -> dict[str, Any]:
 def update_task(task_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
     """Update allowed fields on a task and return the updated row."""
     allowed = {"title", "subject", "due_date", "scheduled_date", "task_type", "status", "priority", "notes", "rescheduled_count"}
-    fields = {k: v for k, v in updates.items() if k in allowed and v is not None}
+    fields: dict[str, Any] = {}
+    for k, v in updates.items():
+        if k not in allowed:
+            continue
+        if k == "due_date":
+            fields[k] = (v.strip() if isinstance(v, str) else v) or None
+        elif v is not None:
+            if k == "title":
+                cleaned = v.strip()
+                if not cleaned:
+                    raise ValueError("Task title cannot be empty")
+                fields[k] = cleaned
+            elif k in ("notes", "scheduled_date") and isinstance(v, str):
+                fields[k] = v.strip()
+            else:
+                fields[k] = v
+
     if not fields:
         with get_conn() as conn:
             row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
@@ -425,6 +465,7 @@ def update_task(task_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
     values = list(fields.values()) + [task_id]
     with get_conn() as conn:
         conn.execute(f"UPDATE tasks SET {set_clause} WHERE id = ?", values)
+        conn.commit()
         row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
         return dict(row) if row else None
 
@@ -433,6 +474,7 @@ def delete_task(task_id: int) -> bool:
     """Delete a task by id."""
     with get_conn() as conn:
         cur = conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+        conn.commit()
         return cur.rowcount > 0
 
 

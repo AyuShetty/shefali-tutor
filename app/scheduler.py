@@ -172,6 +172,7 @@ def auto_reschedule_missed(
                     "rescheduled_count": new_count,
                 }
             )
+        conn.commit()
 
     summary_lines = [
         f"Rescheduled **{len(plan)}** task(s) gently across your upcoming days without overloading any single day! 🐷💖"

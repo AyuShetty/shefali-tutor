@@ -796,9 +796,44 @@
     }
 
     .hidden { display: none !important; }
+
+    .toast-container {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: min(360px, calc(100vw - 36px));
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      background: #fff;
+      border: 2px solid var(--pink-300);
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--berry);
+      box-shadow: 0 10px 24px rgba(136, 19, 55, 0.16);
+      animation: fadeSlide 0.2s ease;
+    }
+    .toast.success {
+      border-color: #6ee7b7;
+      background: #ecfdf5;
+      color: #065f46;
+    }
+    .toast.error {
+      border-color: #fda4af;
+      background: #fff1f2;
+      color: #be123c;
+    }
   </style>
 </head>
 <body>
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
   <div class="floating-doodles" aria-hidden="true">
     <span class="doodle">🐷</span>
     <span class="doodle">💖</span>
@@ -990,7 +1025,7 @@
               <label>Notes / Textbook Ref</label>
               <input id="taskNotes" placeholder="e.g. Narayan Reddy p. 210 / Ward logbook" />
             </div>
-            <button type="submit" class="btn btn-primary">Add to Checklist 💖</button>
+            <button type="submit" id="addTaskBtn" class="btn btn-primary">Add to Checklist 💖</button>
           </form>
         </div>
 
@@ -1288,14 +1323,50 @@
       return html;
     }
 
+    function showToast(message, type = 'success', duration = 3200) {
+      const container = $('#toastContainer');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, duration);
+    }
+
+    function localTodayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
     async function api(path, options = {}) {
       const res = await fetch(path, {
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
         ...options,
       });
       if (!res.ok) {
-        const msg = await res.text();
-        throw new Error(msg || `HTTP ${res.status}`);
+        let msg = `HTTP ${res.status}`;
+        try {
+          const text = await res.text();
+          if (text) {
+            try {
+              const parsed = JSON.parse(text);
+              msg = parsed.detail || text;
+            } catch {
+              msg = text;
+            }
+          }
+        } catch {
+          // ignore read error
+        }
+        throw new Error(msg);
       }
       return res.json();
     }
@@ -1519,6 +1590,8 @@
     // --- TAB 2: Checklist & Auto-Rescheduler ---
     let allTasks = [];
     let settingsCache = null;
+    let isAddingTask = false;
+    let isRescheduling = false;
 
     function updateTaskStats() {
       const pending = allTasks.filter((t) => t.status === 'pending').length;
@@ -1530,11 +1603,17 @@
 
       const nextInt = settingsCache?.next_internal_date;
       if (nextInt) {
-        const diff = Math.ceil((new Date(nextInt) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+        const diff = Math.ceil((new Date(`${nextInt}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 86400000);
         $('#statInternal').textContent = diff >= 0 ? `${diff}d` : 'Today!';
       } else {
         $('#statInternal').textContent = '—';
       }
+    }
+
+    function applyTasksState(tasks) {
+      allTasks = Array.isArray(tasks) ? tasks : [];
+      updateTaskStats();
+      renderTasks();
     }
 
     function renderTasks() {
@@ -1592,18 +1671,41 @@
           </div>
         `;
 
-        el.querySelectorAll('button[data-act]').forEach((btn) => {
+        const rowButtons = Array.from(el.querySelectorAll('button[data-act]'));
+        rowButtons.forEach((btn) => {
           btn.onclick = async () => {
+            if (btn.disabled) return;
             const act = btn.dataset.act;
-            if (act === 'delete') {
-              await api(`/api/tasks/${t.id}`, { method: 'DELETE' });
-            } else {
-              await api(`/api/tasks/${t.id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: act }),
-              });
+            const origHtml = btn.innerHTML;
+            rowButtons.forEach((b) => (b.disabled = true));
+            btn.textContent = act === 'delete' ? '⏳' : '...';
+            try {
+              let res;
+              if (act === 'delete') {
+                res = await api(`/api/tasks/${t.id}`, { method: 'DELETE' });
+                showToast('Task removed from checklist 🗑️');
+              } else {
+                res = await api(`/api/tasks/${t.id}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({ status: act }),
+                });
+                const labels = {
+                  done: 'Task marked done 💖',
+                  pending: 'Task reopened 📋',
+                  missed: 'Marked as missed 😿',
+                };
+                showToast(labels[act] || 'Task updated');
+              }
+              if (Array.isArray(res?.tasks)) {
+                applyTasksState(res.tasks);
+              } else {
+                await loadTasks();
+              }
+            } catch (err) {
+              rowButtons.forEach((b) => (b.disabled = false));
+              btn.innerHTML = origHtml;
+              showToast(`Could not update task: ${err.message}`, 'error');
             }
-            await loadTasks();
           };
         });
 
@@ -1614,63 +1716,132 @@
     async function loadTasks() {
       try {
         const data = await api('/api/tasks');
-        allTasks = data.tasks || [];
-        updateTaskStats();
-        renderTasks();
+        applyTasksState(data.tasks || []);
       } catch (e) {
         console.error(e);
+        showToast(`Failed to load checklist: ${e.message}`, 'error');
       }
     }
 
     $('#filterTaskStatus').addEventListener('change', renderTasks);
     $('#filterTaskSubject').addEventListener('change', renderTasks);
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = localTodayISO();
     $('#taskScheduled').value = todayStr;
 
     $('#taskForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      await api('/api/tasks', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: $('#taskTitle').value.trim(),
-          subject: $('#taskSubject').value,
-          task_type: $('#taskType').value,
-          scheduled_date: $('#taskScheduled').value || todayStr,
-          due_date: $('#taskDue').value || null,
-          priority: $('#taskPriority').value,
-          notes: $('#taskNotes').value.trim(),
-        }),
-      });
-      $('#taskTitle').value = '';
-      $('#taskNotes').value = '';
-      await loadTasks();
+      if (isAddingTask) return;
+      const titleEl = $('#taskTitle');
+      const title = titleEl.value.trim();
+      if (!title) {
+        showToast('Please enter a task title', 'error');
+        titleEl.focus();
+        return;
+      }
+
+      const submitBtn = $('#addTaskBtn');
+      const origText = submitBtn.textContent;
+      isAddingTask = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving... 🐷';
+
+      try {
+        const subject = $('#taskSubject').value;
+        const res = await api('/api/tasks', {
+          method: 'POST',
+          body: JSON.stringify({
+            title,
+            subject,
+            task_type: $('#taskType').value,
+            scheduled_date: $('#taskScheduled').value || localTodayISO(),
+            due_date: $('#taskDue').value || null,
+            priority: $('#taskPriority').value,
+            notes: $('#taskNotes').value.trim(),
+          }),
+        });
+
+        titleEl.value = '';
+        $('#taskNotes').value = '';
+        $('#taskDue').value = '';
+        $('#taskScheduled').value = localTodayISO();
+
+        // Ensure newly added pending task isn't hidden by a mismatched filter
+        const fStatus = $('#filterTaskStatus').value;
+        const fSubj = $('#filterTaskSubject').value;
+        if (fStatus && fStatus !== 'pending') $('#filterTaskStatus').value = '';
+        if (fSubj && fSubj !== subject) $('#filterTaskSubject').value = '';
+
+        if (Array.isArray(res?.tasks)) {
+          applyTasksState(res.tasks);
+        } else {
+          await loadTasks();
+        }
+        showToast('Task added to checklist 💖');
+      } catch (err) {
+        showToast(`Could not add task: ${err.message}`, 'error');
+      } finally {
+        isAddingTask = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
+      }
     });
 
     async function triggerReschedule(markTodayMissed) {
-      const res = await api('/api/tasks/reschedule', {
-        method: 'POST',
-        body: JSON.stringify({ mark_today_missed: markTodayMissed, include_overdue: true, default_spread_days: 5 }),
-      });
-      const banner = $('#rescheduleBanner');
-      banner.classList.remove('hidden');
-      if (res.rescheduled_count === 0) {
-        banner.innerHTML = `<strong>${escapeHtml(res.message)}</strong>`;
+      if (isRescheduling) return;
+      const missedBtn = $('#missedTodayBtn');
+      const rebalanceBtn = $('#rebalanceMissedBtn');
+      const origMissed = missedBtn.textContent;
+      const origRebal = rebalanceBtn.textContent;
+      isRescheduling = true;
+      missedBtn.disabled = true;
+      rebalanceBtn.disabled = true;
+      if (markTodayMissed) {
+        missedBtn.textContent = 'Rescheduling... 🐷';
       } else {
-        const items = res.plan
-          .map(
-            (p) =>
-              `<li><strong>[${escapeHtml(p.subject)}]</strong> ${escapeHtml(p.title)}: <code>${escapeHtml(p.old_date)}</code> → <strong>${escapeHtml(p.new_date)}</strong></li>`
-          )
-          .join('');
-        banner.innerHTML = `
-          <div><strong>🐷💖 ${escapeHtml(res.message)}</strong></div>
-          <ul style="margin:6px 0 0; padding-left:20px;">${items}</ul>
-        `;
+        rebalanceBtn.textContent = 'Rebalancing... ⚖️';
       }
-      allTasks = res.tasks || [];
-      updateTaskStats();
-      renderTasks();
+
+      try {
+        const res = await api('/api/tasks/reschedule', {
+          method: 'POST',
+          body: JSON.stringify({ mark_today_missed: markTodayMissed, include_overdue: true, default_spread_days: 5 }),
+        });
+        const banner = $('#rescheduleBanner');
+        banner.classList.remove('hidden');
+        if (res.rescheduled_count === 0) {
+          banner.innerHTML = `<strong>${escapeHtml(res.message)}</strong>`;
+        } else {
+          const items = res.plan
+            .map(
+              (p) =>
+                `<li><strong>[${escapeHtml(p.subject)}]</strong> ${escapeHtml(p.title)}: <code>${escapeHtml(p.old_date)}</code> → <strong>${escapeHtml(p.new_date)}</strong></li>`
+            )
+            .join('');
+          banner.innerHTML = `
+            <div><strong>🐷💖 ${escapeHtml(res.message)}</strong></div>
+            <ul style="margin:6px 0 0; padding-left:20px;">${items}</ul>
+          `;
+        }
+        if (Array.isArray(res?.tasks)) {
+          applyTasksState(res.tasks);
+        } else {
+          await loadTasks();
+        }
+        showToast(
+          res.rescheduled_count > 0
+            ? `Rescheduled ${res.rescheduled_count} task(s) gently 💖`
+            : 'All caught up! No missed tasks 💖'
+        );
+      } catch (err) {
+        showToast(`Reschedule failed: ${err.message}`, 'error');
+      } finally {
+        isRescheduling = false;
+        missedBtn.disabled = false;
+        rebalanceBtn.disabled = false;
+        missedBtn.textContent = origMissed;
+        rebalanceBtn.textContent = origRebal;
+      }
     }
 
     $('#missedTodayBtn').addEventListener('click', () => triggerReschedule(true));
