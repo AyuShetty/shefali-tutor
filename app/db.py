@@ -1,4 +1,4 @@
-"""SQLite persistence layer for Shefali's 3rd Year MBBS Study Partner."""
+"""Database persistence layer (Postgres when DATABASE_URL/POSTGRES_URL is set, SQLite locally)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,72 @@ from typing import Any, Generator
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = BASE_DIR / "shefali_tutor.db"
+
+
+def _get_postgres_url() -> str | None:
+    """Return configured Postgres connection URL if set, else None."""
+    url = (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or "").strip()
+    if not url:
+        return None
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+def _is_postgres() -> bool:
+    """Return True when Postgres persistence is enabled via env var."""
+    return _get_postgres_url() is not None
+
+
+def _qmark_to_percent(sql: str) -> str:
+    """Convert SQLite '?' placeholders outside single-quoted literals to '%s'."""
+    if "?" not in sql:
+        return sql
+    out: list[str] = []
+    in_single_quote = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_single_quote and i + 1 < n and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_single_quote = not in_single_quote
+        elif ch == "?" and not in_single_quote:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class _PgConnWrapper:
+    """Minimal sqlite3.Connection-compatible wrapper around a psycopg2 connection."""
+
+    def __init__(self, conn: Any, cursor_factory: Any) -> None:
+        self._conn = conn
+        self._cursor_factory = cursor_factory
+
+    def execute(self, sql: str, params: Any = None) -> Any:
+        cur = self._conn.cursor(cursor_factory=self._cursor_factory)
+        converted = _qmark_to_percent(sql)
+        if params is not None and len(params) > 0:
+            cur.execute(converted, tuple(params))
+        else:
+            cur.execute(converted)
+        return cur
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 
 def get_db_path() -> Path:
@@ -41,8 +107,25 @@ def load_env_file() -> None:
 
 
 @contextmanager
-def get_conn() -> Generator[sqlite3.Connection, None, None]:
-    """Yield a SQLite connection with row_factory=sqlite3.Row and WAL mode."""
+def get_conn() -> Generator[Any, None, None]:
+    """Yield a Postgres (via psycopg2) or SQLite connection with dict-like rows."""
+    pg_url = _get_postgres_url()
+    if pg_url:
+        import psycopg2
+        from psycopg2.extras import RealDictCursor
+
+        conn = psycopg2.connect(pg_url)
+        wrapper = _PgConnWrapper(conn, RealDictCursor)
+        try:
+            yield wrapper
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
     db_path = get_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path), timeout=15.0, check_same_thread=False)
@@ -87,75 +170,90 @@ DEFAULT_SCHEDULE_CONFIG: dict[str, Any] = {
 def init_db() -> None:
     """Create tables if missing and seed initial config & helpful starter items."""
     load_env_file()
-    with get_conn() as conn:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
-                content TEXT NOT NULL,
-                source TEXT NOT NULL DEFAULT 'web' CHECK(source IN ('web', 'telegram')),
-                mode TEXT NOT NULL DEFAULT 'normal' CHECK(mode IN ('normal', 'crisis', 'simplify', 'clinical')),
-                subject TEXT DEFAULT '',
-                image_data TEXT DEFAULT NULL,
-                created_at TEXT NOT NULL
-            );
+    is_pg = _is_postgres()
+    id_col = "SERIAL PRIMARY KEY" if is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    ph = "%s" if is_pg else "?"
 
-            CREATE TABLE IF NOT EXISTS tasks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                subject TEXT NOT NULL DEFAULT 'Other' CHECK(subject IN ('FMT', 'PSM', 'ENT', 'Ophthalmology', 'NEET PG', 'Posting', 'Other')),
-                due_date TEXT,
-                scheduled_date TEXT NOT NULL,
-                task_type TEXT NOT NULL DEFAULT 'portion' CHECK(task_type IN ('portion', 'internal', 'posting', 'neet_pg')),
-                status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'done', 'missed')),
-                priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low', 'medium', 'high')),
-                notes TEXT DEFAULT '',
-                rescheduled_count INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS flashcards (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                subject TEXT NOT NULL,
-                topic TEXT NOT NULL,
-                front TEXT NOT NULL,
-                back TEXT NOT NULL,
-                textbook_ref TEXT NOT NULL DEFAULT '',
-                mastery INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS schedule_config (
-                id INTEGER PRIMARY KEY CHECK(id = 1),
-                college_timings TEXT NOT NULL,
-                current_posting TEXT NOT NULL,
-                postings_json TEXT NOT NULL,
-                textbooks_json TEXT NOT NULL,
-                extra_json TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS meta (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS feedback (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                message TEXT NOT NULL,
-                source TEXT DEFAULT 'web',
-                status TEXT DEFAULT 'open',
-                created_at TEXT NOT NULL
-            );
-            """
+    table_statements = [
+        f"""
+        CREATE TABLE IF NOT EXISTS messages (
+            id {id_col},
+            role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+            content TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'web' CHECK(source IN ('web', 'telegram')),
+            mode TEXT NOT NULL DEFAULT 'normal' CHECK(mode IN ('normal', 'crisis', 'simplify', 'clinical')),
+            subject TEXT DEFAULT '',
+            image_data TEXT DEFAULT NULL,
+            created_at TEXT NOT NULL
         )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id {id_col},
+            title TEXT NOT NULL,
+            subject TEXT NOT NULL DEFAULT 'Other' CHECK(subject IN ('FMT', 'PSM', 'ENT', 'Ophthalmology', 'NEET PG', 'Posting', 'Other')),
+            due_date TEXT,
+            scheduled_date TEXT NOT NULL,
+            task_type TEXT NOT NULL DEFAULT 'portion' CHECK(task_type IN ('portion', 'internal', 'posting', 'neet_pg')),
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'done', 'missed')),
+            priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low', 'medium', 'high')),
+            notes TEXT DEFAULT '',
+            rescheduled_count INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS flashcards (
+            id {id_col},
+            subject TEXT NOT NULL,
+            topic TEXT NOT NULL,
+            front TEXT NOT NULL,
+            back TEXT NOT NULL,
+            textbook_ref TEXT NOT NULL DEFAULT '',
+            mastery INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS schedule_config (
+            id INTEGER PRIMARY KEY CHECK(id = 1),
+            college_timings TEXT NOT NULL,
+            current_posting TEXT NOT NULL,
+            postings_json TEXT NOT NULL,
+            textbooks_json TEXT NOT NULL,
+            extra_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS feedback (
+            id {id_col},
+            message TEXT NOT NULL,
+            source TEXT DEFAULT 'web',
+            status TEXT DEFAULT 'open',
+            created_at TEXT NOT NULL
+        )
+        """,
+    ]
 
-        # Ensure image_data column exists on older databases
-        msg_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
-        if "image_data" not in msg_cols:
-            conn.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
+    with get_conn() as conn:
+        if is_pg:
+            for stmt in table_statements:
+                conn.execute(stmt)
+            conn.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS image_data TEXT")
+        else:
+            conn.executescript(";\n".join(table_statements) + ";")
+            # Ensure image_data column exists on older databases
+            msg_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
+            if "image_data" not in msg_cols:
+                conn.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
 
         # Check existing state BEFORE seeding so older DBs don't get re-seeded if emptied
         existing_config = conn.execute("SELECT id FROM schedule_config WHERE id = 1").fetchone()
@@ -174,10 +272,11 @@ def init_db() -> None:
                 "next_internal_date": (date.today() + timedelta(days=14)).isoformat(),
                 "notes": DEFAULT_SCHEDULE_CONFIG["notes"],
             }
+            conflict_clause = " ON CONFLICT (id) DO NOTHING" if is_pg else ""
             conn.execute(
-                """
+                f"""
                 INSERT INTO schedule_config (id, college_timings, current_posting, postings_json, textbooks_json, extra_json, updated_at)
-                VALUES (1, ?, ?, ?, ?, ?, ?)
+                VALUES (1, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}){conflict_clause}
                 """,
                 (
                     DEFAULT_SCHEDULE_CONFIG["college_timings"],
@@ -189,9 +288,21 @@ def init_db() -> None:
                 ),
             )
 
+        def _set_meta_flag(flag_key: str) -> None:
+            if is_pg:
+                conn.execute(
+                    "INSERT INTO meta (key, value) VALUES (%s, '1') ON CONFLICT (key) DO NOTHING",
+                    (flag_key,),
+                )
+            else:
+                conn.execute(
+                    "INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')",
+                    (flag_key,),
+                )
+
         # Checklist starts empty on fresh DB creation (no dummy starter tasks)
         if "seeded_tasks" not in meta:
-            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_tasks', '1')")
+            _set_meta_flag("seeded_tasks")
 
         # Seed starter flashcards ONCE on fresh DB creation
         card_count = conn.execute("SELECT COUNT(*) AS c FROM flashcards").fetchone()["c"]
@@ -229,13 +340,13 @@ def init_db() -> None:
                 ]
                 for subj, topic, front, back, ref in starter_cards:
                     conn.execute(
-                        """
+                        f"""
                         INSERT INTO flashcards (subject, topic, front, back, textbook_ref, mastery, created_at)
-                        VALUES (?, ?, ?, ?, ?, 0, ?)
+                        VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, 0, {ph})
                         """,
                         (subj, topic, front, back, ref, now_iso),
                     )
-            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_flashcards', '1')")
+            _set_meta_flag("seeded_flashcards")
 
         # Seed a warm welcome message ONCE on fresh DB creation
         msg_count = conn.execute("SELECT COUNT(*) AS c FROM messages").fetchone()["c"]
@@ -251,13 +362,13 @@ def init_db() -> None:
                     "Need a cram session? Tap **🚨 Crisis Mode**. Confused? Tap **🧸 Simplify**. In the wards? Tap **🩺 Clinical**!"
                 )
                 conn.execute(
-                    """
+                    f"""
                     INSERT INTO messages (role, content, source, mode, subject, created_at)
-                    VALUES ('assistant', ?, 'web', 'normal', '', ?)
+                    VALUES ('assistant', {ph}, 'web', 'normal', '', {ph})
                     """,
                     (welcome, now_iso),
                 )
-            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_welcome', '1')")
+            _set_meta_flag("seeded_welcome")
 
         conn.commit()
 
@@ -274,23 +385,37 @@ def add_message(
 ) -> dict[str, Any]:
     """Insert a chat message and return its row dict."""
     now_iso = datetime.now().isoformat(timespec="seconds")
+    is_pg = _is_postgres()
     with get_conn() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO messages (role, content, source, mode, subject, image_data, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (role, content, source, mode, subject or "", image_data, now_iso),
-        )
-        row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+        if is_pg:
+            cur = conn.execute(
+                """
+                INSERT INTO messages (role, content, source, mode, subject, image_data, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (role, content, source, mode, subject or "", image_data, now_iso),
+            )
+            new_id = cur.fetchone()["id"]
+            row = conn.execute("SELECT * FROM messages WHERE id = %s", (new_id,)).fetchone()
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO messages (role, content, source, mode, subject, image_data, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (role, content, source, mode, subject or "", image_data, now_iso),
+            )
+            row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
         return dict(row)
 
 
 def get_messages(limit: int = 100) -> list[dict[str, Any]]:
     """Return recent chat messages in chronological order."""
+    ph = "%s" if _is_postgres() else "?"
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) sub ORDER BY id ASC",
+            f"SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT {ph}) sub ORDER BY id ASC",
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -310,16 +435,17 @@ def list_tasks(
     task_type: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return tasks filtered optionally by status, subject, or task_type."""
+    ph = "%s" if _is_postgres() else "?"
     clauses: list[str] = []
     params: list[Any] = []
     if status:
-        clauses.append("status = ?")
+        clauses.append(f"status = {ph}")
         params.append(status)
     if subject:
-        clauses.append("subject = ?")
+        clauses.append(f"subject = {ph}")
         params.append(subject)
     if task_type:
-        clauses.append("task_type = ?")
+        clauses.append(f"task_type = {ph}")
         params.append(task_type)
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
@@ -346,32 +472,48 @@ def create_task(data: dict[str, Any]) -> dict[str, Any]:
     due_date = (data.get("due_date") or "").strip() or None
     scheduled_date = (data.get("scheduled_date") or "").strip() or today_iso
     notes = (data.get("notes") or "").strip()
+    params = (
+        title,
+        data.get("subject", "Other"),
+        due_date,
+        scheduled_date,
+        data.get("task_type", "portion"),
+        data.get("status", "pending"),
+        data.get("priority", "medium"),
+        notes,
+        now_iso,
+        now_iso,
+    )
+    is_pg = _is_postgres()
     with get_conn() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO tasks (title, subject, due_date, scheduled_date, task_type, status, priority, notes, rescheduled_count, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-            """,
-            (
-                title,
-                data.get("subject", "Other"),
-                due_date,
-                scheduled_date,
-                data.get("task_type", "portion"),
-                data.get("status", "pending"),
-                data.get("priority", "medium"),
-                notes,
-                now_iso,
-                now_iso,
-            ),
-        )
-        conn.commit()
-        row = conn.execute("SELECT * FROM tasks WHERE id = ?", (cur.lastrowid,)).fetchone()
+        if is_pg:
+            cur = conn.execute(
+                """
+                INSERT INTO tasks (title, subject, due_date, scheduled_date, task_type, status, priority, notes, rescheduled_count, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0, %s, %s)
+                RETURNING id
+                """,
+                params,
+            )
+            new_id = cur.fetchone()["id"]
+            conn.commit()
+            row = conn.execute("SELECT * FROM tasks WHERE id = %s", (new_id,)).fetchone()
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO tasks (title, subject, due_date, scheduled_date, task_type, status, priority, notes, rescheduled_count, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                """,
+                params,
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM tasks WHERE id = ?", (cur.lastrowid,)).fetchone()
         return dict(row)
 
 
 def update_task(task_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
     """Update allowed fields on a task and return the updated row."""
+    ph = "%s" if _is_postgres() else "?"
     allowed = {"title", "subject", "due_date", "scheduled_date", "task_type", "status", "priority", "notes", "rescheduled_count"}
     fields: dict[str, Any] = {}
     for k, v in updates.items():
@@ -392,23 +534,24 @@ def update_task(task_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
 
     if not fields:
         with get_conn() as conn:
-            row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+            row = conn.execute(f"SELECT * FROM tasks WHERE id = {ph}", (task_id,)).fetchone()
             return dict(row) if row else None
 
     fields["updated_at"] = datetime.now().isoformat(timespec="seconds")
-    set_clause = ", ".join(f"{k} = ?" for k in fields)
+    set_clause = ", ".join(f"{k} = {ph}" for k in fields)
     values = list(fields.values()) + [task_id]
     with get_conn() as conn:
-        conn.execute(f"UPDATE tasks SET {set_clause} WHERE id = ?", values)
+        conn.execute(f"UPDATE tasks SET {set_clause} WHERE id = {ph}", values)
         conn.commit()
-        row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        row = conn.execute(f"SELECT * FROM tasks WHERE id = {ph}", (task_id,)).fetchone()
         return dict(row) if row else None
 
 
 def delete_task(task_id: int) -> bool:
     """Delete a task by id."""
+    ph = "%s" if _is_postgres() else "?"
     with get_conn() as conn:
-        cur = conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+        cur = conn.execute(f"DELETE FROM tasks WHERE id = {ph}", (task_id,))
         conn.commit()
         return cur.rowcount > 0
 
@@ -417,10 +560,11 @@ def delete_task(task_id: int) -> bool:
 
 def list_flashcards(subject: str | None = None) -> list[dict[str, Any]]:
     """List flashcards, optionally filtered by subject."""
+    ph = "%s" if _is_postgres() else "?"
     with get_conn() as conn:
         if subject and subject.lower() != "all":
             rows = conn.execute(
-                "SELECT * FROM flashcards WHERE subject = ? ORDER BY id DESC",
+                f"SELECT * FROM flashcards WHERE subject = {ph} ORDER BY id DESC",
                 (subject,),
             ).fetchall()
         else:
@@ -437,30 +581,45 @@ def create_flashcard(
 ) -> dict[str, Any]:
     """Create a flashcard and return it."""
     now_iso = datetime.now().isoformat(timespec="seconds")
+    is_pg = _is_postgres()
     with get_conn() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO flashcards (subject, topic, front, back, textbook_ref, mastery, created_at)
-            VALUES (?, ?, ?, ?, ?, 0, ?)
-            """,
-            (subject, topic, front, back, textbook_ref, now_iso),
-        )
-        row = conn.execute("SELECT * FROM flashcards WHERE id = ?", (cur.lastrowid,)).fetchone()
+        if is_pg:
+            cur = conn.execute(
+                """
+                INSERT INTO flashcards (subject, topic, front, back, textbook_ref, mastery, created_at)
+                VALUES (%s, %s, %s, %s, %s, 0, %s)
+                RETURNING id
+                """,
+                (subject, topic, front, back, textbook_ref, now_iso),
+            )
+            new_id = cur.fetchone()["id"]
+            row = conn.execute("SELECT * FROM flashcards WHERE id = %s", (new_id,)).fetchone()
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO flashcards (subject, topic, front, back, textbook_ref, mastery, created_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                (subject, topic, front, back, textbook_ref, now_iso),
+            )
+            row = conn.execute("SELECT * FROM flashcards WHERE id = ?", (cur.lastrowid,)).fetchone()
         return dict(row)
 
 
 def update_flashcard_mastery(card_id: int, mastery: int) -> dict[str, Any] | None:
     """Update flashcard mastery level (0=new, 1=review, 2=mastered)."""
+    ph = "%s" if _is_postgres() else "?"
     with get_conn() as conn:
-        conn.execute("UPDATE flashcards SET mastery = ? WHERE id = ?", (mastery, card_id))
-        row = conn.execute("SELECT * FROM flashcards WHERE id = ?", (card_id,)).fetchone()
+        conn.execute(f"UPDATE flashcards SET mastery = {ph} WHERE id = {ph}", (mastery, card_id))
+        row = conn.execute(f"SELECT * FROM flashcards WHERE id = {ph}", (card_id,)).fetchone()
         return dict(row) if row else None
 
 
 def delete_flashcard(card_id: int) -> bool:
     """Delete flashcard by id."""
+    ph = "%s" if _is_postgres() else "?"
     with get_conn() as conn:
-        cur = conn.execute("DELETE FROM flashcards WHERE id = ?", (card_id,))
+        cur = conn.execute(f"DELETE FROM flashcards WHERE id = {ph}", (card_id,))
         return cur.rowcount > 0
 
 
@@ -494,6 +653,7 @@ def get_schedule_config() -> dict[str, Any]:
 
 def save_schedule_config(payload: dict[str, Any]) -> dict[str, Any]:
     """Persist schedule configuration and return updated config."""
+    ph = "%s" if _is_postgres() else "?"
     current = get_schedule_config()
     merged = {**current, **{k: v for k, v in payload.items() if v is not None}}
     now_iso = datetime.now().isoformat(timespec="seconds")
@@ -508,14 +668,14 @@ def save_schedule_config(payload: dict[str, Any]) -> dict[str, Any]:
     }
     with get_conn() as conn:
         conn.execute(
-            """
+            f"""
             UPDATE schedule_config
-            SET college_timings = ?,
-                current_posting = ?,
-                postings_json = ?,
-                textbooks_json = ?,
-                extra_json = ?,
-                updated_at = ?
+            SET college_timings = {ph},
+                current_posting = {ph},
+                postings_json = {ph},
+                textbooks_json = {ph},
+                extra_json = {ph},
+                updated_at = {ph}
             WHERE id = 1
             """,
             (
@@ -539,23 +699,37 @@ def add_feedback(message: str, source: str = "web") -> dict[str, Any]:
         raise ValueError("Feedback message cannot be empty")
     clean_source = (source or "web").strip() or "web"
     now_iso = datetime.now().isoformat(timespec="seconds")
+    is_pg = _is_postgres()
     with get_conn() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO feedback (message, source, status, created_at)
-            VALUES (?, ?, 'open', ?)
-            """,
-            (cleaned, clean_source, now_iso),
-        )
-        row = conn.execute("SELECT * FROM feedback WHERE id = ?", (cur.lastrowid,)).fetchone()
+        if is_pg:
+            cur = conn.execute(
+                """
+                INSERT INTO feedback (message, source, status, created_at)
+                VALUES (%s, %s, 'open', %s)
+                RETURNING id
+                """,
+                (cleaned, clean_source, now_iso),
+            )
+            new_id = cur.fetchone()["id"]
+            row = conn.execute("SELECT * FROM feedback WHERE id = %s", (new_id,)).fetchone()
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO feedback (message, source, status, created_at)
+                VALUES (?, ?, 'open', ?)
+                """,
+                (cleaned, clean_source, now_iso),
+            )
+            row = conn.execute("SELECT * FROM feedback WHERE id = ?", (cur.lastrowid,)).fetchone()
         return dict(row)
 
 
 def list_feedback(limit: int = 50) -> list[dict[str, Any]]:
     """Return recent feedback entries ordered newest first."""
+    ph = "%s" if _is_postgres() else "?"
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT * FROM feedback ORDER BY id DESC LIMIT ?",
+            f"SELECT * FROM feedback ORDER BY id DESC LIMIT {ph}",
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]
