@@ -1323,6 +1323,24 @@
     </section>
   </div>
 
+  <div id="feedbackModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="feedbackModalTitle" class="modal-title">🐛 Report Issue / Feedback 💖</h2>
+        <button type="button" id="closeFeedbackBtn" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-sub">Spot a weird bug, want a new study feature, or need something tweaked? Send a note and Ayush gets an instant WhatsApp ping!</p>
+      <form id="feedbackForm">
+        <label for="feedbackMessage">What happened or what should we improve?</label>
+        <textarea id="feedbackMessage" rows="4" maxlength="4000" required placeholder="e.g. Flashcard flip didn't work on mobile, or please add a PYQ filter..."></textarea>
+        <div class="modal-actions">
+          <button type="button" id="cancelFeedbackBtn" class="btn btn-soft">Cancel</button>
+          <button type="submit" id="feedbackSubmitBtn" class="btn btn-primary">Send Feedback 💌</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     // --- Utilities ---
     const $ = (sel) => document.querySelector(sel);
@@ -2279,23 +2297,6 @@
       }
     });
   </script>
-  <div id="feedbackModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle" aria-hidden="true">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="feedbackModalTitle" class="modal-title">🐛 Report Issue / Feedback 💖</h2>
-        <button type="button" id="closeFeedbackBtn" class="modal-close" aria-label="Close">&times;</button>
-      </div>
-      <p class="modal-sub">Spot a weird bug, want a new study feature, or need something tweaked? Send a note and Ayush gets an instant WhatsApp ping!</p>
-      <form id="feedbackForm">
-        <label for="feedbackMessage">What happened or what should we improve?</label>
-        <textarea id="feedbackMessage" rows="4" maxlength="4000" required placeholder="e.g. Flashcard flip didn't work on mobile, or please add a PYQ filter..."></textarea>
-        <div class="modal-actions">
-          <button type="button" id="cancelFeedbackBtn" class="btn btn-soft">Cancel</button>
-          <button type="submit" id="feedbackSubmitBtn" class="btn btn-primary">Send Feedback 💌</button>
-        </div>
-      </form>
-    </div>
-  </div>
   <footer style="text-align:center; padding:18px 12px 26px; font-size:0.88rem; color:#9d4e73;">
     Made with ❤️ by <a href="https://ayushetty.me" target="_blank" rel="noopener noreferrer" style="color:#d63384; font-weight:600; text-decoration:none;">Ayush Shetty</a>
   </footer>

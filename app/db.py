@@ -189,81 +189,8 @@ def init_db() -> None:
                 ),
             )
 
-        # Seed starter tasks ONCE on initial fresh DB creation (never re-seed if user deleted all tasks)
-        task_count = conn.execute("SELECT COUNT(*) AS c FROM tasks").fetchone()["c"]
+        # Checklist starts empty on fresh DB creation (no dummy starter tasks)
         if "seeded_tasks" not in meta:
-            if existing_config is None and task_count == 0:
-                today = date.today()
-                starter_tasks = [
-                    (
-                        "Asphyxial Deaths: Hanging vs Strangulation (10M Essay)",
-                        "FMT",
-                        (today + timedelta(days=3)).isoformat(),
-                        today.isoformat(),
-                        "portion",
-                        "pending",
-                        "high",
-                        "Narayan Reddy Ch. 14 + Biswas table comparison",
-                    ),
-                    (
-                        "CSOM: Tubotympanic vs Atticoantral (10M + Viva)",
-                        "ENT",
-                        (today + timedelta(days=4)).isoformat(),
-                        today.isoformat(),
-                        "portion",
-                        "pending",
-                        "high",
-                        "Dhingra Ch. 11 + Tuning fork tests",
-                    ),
-                    (
-                        "Primary Open Angle Glaucoma vs Angle Closure",
-                        "Ophthalmology",
-                        (today + timedelta(days=5)).isoformat(),
-                        (today + timedelta(days=1)).isoformat(),
-                        "portion",
-                        "pending",
-                        "medium",
-                        "Sanjeev Kumar Mittal - Visual field defects & drugs",
-                    ),
-                    (
-                        "Epidemiological Study Designs & Screening Tests",
-                        "PSM",
-                        (today + timedelta(days=6)).isoformat(),
-                        (today + timedelta(days=1)).isoformat(),
-                        "portion",
-                        "pending",
-                        "medium",
-                        "Suryakantha & Park - 2x2 table Sensitivity/Specificity",
-                    ),
-                    (
-                        "ENT Morning Posting Case Sheet: Deviated Nasal Septum",
-                        "Posting",
-                        (today + timedelta(days=2)).isoformat(),
-                        today.isoformat(),
-                        "posting",
-                        "pending",
-                        "medium",
-                        "BGS Global OPD logbook sign-off",
-                    ),
-                    (
-                        "20 NEET PG PYQs: Toxicology & Ophthalmology",
-                        "NEET PG",
-                        (today + timedelta(days=7)).isoformat(),
-                        (today + timedelta(days=2)).isoformat(),
-                        "neet_pg",
-                        "pending",
-                        "low",
-                        "Timed review + bookmark wrong answers",
-                    ),
-                ]
-                for title, subj, due, sched, ttype, status, prio, notes in starter_tasks:
-                    conn.execute(
-                        """
-                        INSERT INTO tasks (title, subject, due_date, scheduled_date, task_type, status, priority, notes, rescheduled_count, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-                        """,
-                        (title, subj, due, sched, ttype, status, prio, notes, now_iso, now_iso),
-                    )
             conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_tasks', '1')")
 
         # Seed starter flashcards ONCE on fresh DB creation
