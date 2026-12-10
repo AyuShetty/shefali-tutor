@@ -34,6 +34,7 @@ from app.scheduler import auto_reschedule_missed
 from app.tutor import chat as tutor_chat
 from app.tutor import generate_flashcards as tutor_generate_flashcards
 from app.tutor import generate_practice as tutor_generate_practice
+from app.tutor import parse_image_data_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -69,10 +70,11 @@ if STATIC_DIR.exists():
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, max_length=6000)
+    message: str = Field(default="", max_length=6000)
     mode: Literal["auto", "normal", "crisis", "simplify", "clinical"] | None = None
     source: Literal["web", "telegram"] = "web"
     subject: str = ""
+    image_data: str | None = None
 
 
 class TaskCreate(BaseModel):
@@ -185,12 +187,30 @@ def api_chat_history(limit: int = Query(default=100, ge=1, le=500)) -> dict[str,
 @app.post("/api/chat")
 def api_chat(req: ChatRequest) -> dict[str, Any]:
     init_db()
+    clean_msg = req.message.strip()
+    raw_image = (req.image_data or "").strip() or None
+    if not clean_msg and not raw_image:
+        raise HTTPException(status_code=422, detail="Message or image_data is required")
+
+    image_mime: str | None = None
+    image_base64: str | None = None
+    if raw_image is not None:
+        image_mime, image_base64 = parse_image_data_url(raw_image)
+        if not image_mime or not image_base64:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid image_data format; expected data:image/...;base64,...",
+            )
+
     mode_arg = None if req.mode in (None, "auto") else req.mode
     return tutor_chat(
-        message=req.message,
+        message=clean_msg,
         mode=mode_arg,
         source=req.source,
         subject=req.subject,
+        image_data=raw_image,
+        image_base64=image_base64,
+        image_mime=image_mime,
     )
 
 

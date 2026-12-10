@@ -97,6 +97,7 @@ def init_db() -> None:
                 source TEXT NOT NULL DEFAULT 'web' CHECK(source IN ('web', 'telegram')),
                 mode TEXT NOT NULL DEFAULT 'normal' CHECK(mode IN ('normal', 'crisis', 'simplify', 'clinical')),
                 subject TEXT DEFAULT '',
+                image_data TEXT DEFAULT NULL,
                 created_at TEXT NOT NULL
             );
 
@@ -137,6 +138,11 @@ def init_db() -> None:
             );
             """
         )
+
+        # Ensure image_data column exists on older databases
+        msg_cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}
+        if "image_data" not in msg_cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
 
         # Seed schedule_config if empty
         row = conn.execute("SELECT id FROM schedule_config WHERE id = 1").fetchone()
@@ -312,16 +318,17 @@ def add_message(
     source: str = "web",
     mode: str = "normal",
     subject: str = "",
+    image_data: str | None = None,
 ) -> dict[str, Any]:
     """Insert a chat message and return its row dict."""
     now_iso = datetime.now().isoformat(timespec="seconds")
     with get_conn() as conn:
         cur = conn.execute(
             """
-            INSERT INTO messages (role, content, source, mode, subject, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO messages (role, content, source, mode, subject, image_data, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (role, content, source, mode, subject or "", now_iso),
+            (role, content, source, mode, subject or "", image_data, now_iso),
         )
         row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
         return dict(row)

@@ -523,6 +523,73 @@
       max-height: 140px;
       resize: vertical;
     }
+    .chat-attach-btn {
+      height: 52px;
+      min-width: 52px;
+      padding: 0 14px;
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+    .chat-image-preview {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      background: #fff5f9;
+      border: 1.5px solid var(--pink-200);
+      border-radius: 14px;
+      width: fit-content;
+      max-width: 100%;
+    }
+    .chat-image-preview.visible {
+      display: flex;
+    }
+    .chat-image-preview img {
+      max-height: 64px;
+      max-width: 96px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid var(--pink-200);
+    }
+    .chat-image-preview-name {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-soft);
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .chat-remove-img {
+      background: var(--pink-100);
+      border: none;
+      color: var(--pink-600);
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 0.95rem;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .chat-remove-img:hover {
+      background: var(--pink-200);
+    }
+    .msg-bubble .chat-msg-img {
+      display: block;
+      max-width: 260px;
+      max-height: 220px;
+      border-radius: 12px;
+      margin-bottom: 6px;
+      object-fit: contain;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .msg-bubble .chat-msg-img:last-child {
+      margin-bottom: 0;
+    }
 
     /* Checklist & Auto-Rescheduler */
     .stats-grid {
@@ -818,7 +885,15 @@
 
         <div class="chat-messages" id="chatMessages"></div>
 
+        <div id="imagePreviewBar" class="chat-image-preview">
+          <img id="imagePreviewThumb" src="" alt="Selected photo preview">
+          <span id="imagePreviewName" class="chat-image-preview-name"></span>
+          <button type="button" id="removeImageBtn" class="chat-remove-img" title="Remove photo">&times;</button>
+        </div>
+
         <form id="chatForm" class="chat-input-row">
+          <input type="file" id="chatImageInput" accept="image/*" hidden>
+          <button type="button" id="attachImageBtn" class="btn btn-soft chat-attach-btn" title="Upload photo">📷</button>
           <textarea id="chatInput" placeholder="Ask OinkyMD anything, Shefali! e.g. 'Explain Otosclerosis 5-marker from Dhingra' or 'I have ENT OPD posting today, quiz me!' 🐷💖"></textarea>
           <button type="submit" id="sendChatBtn" class="btn btn-primary" style="height:52px; min-width:120px;">Send 💖</button>
         </form>
@@ -1243,6 +1318,41 @@
     // --- TAB 1: Chat ---
     let selectedMode = 'auto';
     let lastMessageCount = 0;
+    let pendingImageData = null;
+
+    function clearPendingImage() {
+      pendingImageData = null;
+      $('#chatImageInput').value = '';
+      $('#imagePreviewThumb').src = '';
+      $('#imagePreviewName').textContent = '';
+      $('#imagePreviewBar').classList.remove('visible');
+    }
+
+    $('#attachImageBtn').addEventListener('click', () => {
+      $('#chatImageInput').click();
+    });
+
+    $('#chatImageInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        alert('Please select an image file.');
+        clearPendingImage();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingImageData = typeof reader.result === 'string' ? reader.result : null;
+        if (pendingImageData) {
+          $('#imagePreviewThumb').src = pendingImageData;
+          $('#imagePreviewName').textContent = file.name;
+          $('#imagePreviewBar').classList.add('visible');
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    $('#removeImageBtn').addEventListener('click', clearPendingImage);
 
     $$('#modePills .mode-pill').forEach((pill) => {
       pill.addEventListener('click', () => {
@@ -1281,10 +1391,17 @@
         const who = m.role === 'user' ? 'Shefali 🐱' : 'OinkyMD 🐷💖';
         const timeStr = (m.created_at || '').slice(11, 16);
 
-        const bubbleHtml =
-          m.role === 'user'
-            ? `<p>${escapeHtml(m.content).replace(/\n/g, '<br>')}</p>`
-            : renderMarkdown(m.content);
+        let bubbleHtml = '';
+        if (m.role === 'user') {
+          const safeImg =
+            m.image_data && (m.image_data.startsWith('data:image/') || m.image_data.startsWith('http://') || m.image_data.startsWith('https://'))
+              ? `<img class="chat-msg-img" src="${escapeHtml(m.image_data)}" alt="Uploaded photo">`
+              : '';
+          const safeText = m.content ? `<p>${escapeHtml(m.content).replace(/\n/g, '<br>')}</p>` : '';
+          bubbleHtml = safeImg + safeText;
+        } else {
+          bubbleHtml = renderMarkdown(m.content);
+        }
 
         row.innerHTML = `
           <div class="msg-meta">${who} ${sourceBadge} ${modeBadge} <span>${escapeHtml(timeStr)}</span></div>
@@ -1360,22 +1477,28 @@
       e.preventDefault();
       const input = $('#chatInput');
       const text = input.value.trim();
-      if (!text) return;
+      const imageToSend = pendingImageData;
+      if (!text && !imageToSend) return;
 
       const btn = $('#sendChatBtn');
       btn.disabled = true;
       btn.textContent = 'Thinking 🐷...';
       input.value = '';
+      clearPendingImage();
 
       try {
+        const payload = {
+          message: text,
+          mode: selectedMode,
+          source: 'web',
+          subject: $('#chatSubject').value,
+        };
+        if (imageToSend) {
+          payload.image_data = imageToSend;
+        }
         await api('/api/chat', {
           method: 'POST',
-          body: JSON.stringify({
-            message: text,
-            mode: selectedMode,
-            source: 'web',
-            subject: $('#chatSubject').value,
-          }),
+          body: JSON.stringify(payload),
         });
         await loadChatHistory(true);
       } catch (err) {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -200,8 +201,25 @@ Whenever Shefali asks about a medical topic, ALWAYS structure your answer clearl
     return base_prompt + "\n" + mode_instructions
 
 
+_DATA_URL_RE = re.compile(r"^data:(image/[a-zA-Z0-9.+-]+);base64,(.+)$", re.DOTALL)
+
+
+def parse_image_data_url(image_data: str | None) -> tuple[str | None, str | None]:
+    """Extract (mime_type, base64_data) from an image data URL."""
+    if not image_data:
+        return None, None
+    match = _DATA_URL_RE.match(image_data.strip())
+    if not match:
+        return None, None
+    mime_type = match.group(1).lower()
+    b64_data = re.sub(r"\s+", "", match.group(2))
+    if not b64_data:
+        return None, None
+    return mime_type, b64_data
+
+
 def _call_gemini_sync(
-    prompt_messages: list[dict[str, str]],
+    prompt_messages: list[dict[str, Any]],
     system_instruction: str,
     *,
     temperature: float = 0.55,
@@ -224,13 +242,26 @@ def _call_gemini_sync(
         from google.genai import types  # type: ignore
 
         client = genai.Client(api_key=api_key)
-        contents = [
-            types.Content(
-                role="model" if m["role"] == "assistant" else "user",
-                parts=[types.Part.from_text(text=m["content"])],
+        contents = []
+        for m in prompt_messages:
+            parts = []
+            if m.get("content"):
+                parts.append(types.Part.from_text(text=m["content"]))
+            if m.get("image_base64") and m.get("image_mime"):
+                parts.append(
+                    types.Part.from_bytes(
+                        data=base64.b64decode(m["image_base64"]),
+                        mime_type=m["image_mime"],
+                    )
+                )
+            if not parts:
+                parts.append(types.Part.from_text(text=""))
+            contents.append(
+                types.Content(
+                    role="model" if m["role"] == "assistant" else "user",
+                    parts=parts,
+                )
             )
-            for m in prompt_messages
-        ]
         cfg_kwargs: dict[str, Any] = {
             "system_instruction": system_instruction,
             "temperature": temperature,
@@ -254,13 +285,28 @@ def _call_gemini_sync(
 
     # Direct REST API via httpx (works out-of-the-box on Python 3.14+)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    contents_payload = [
-        {
-            "role": "model" if m["role"] == "assistant" else "user",
-            "parts": [{"text": m["content"]}],
-        }
-        for m in prompt_messages
-    ]
+    contents_payload = []
+    for m in prompt_messages:
+        parts_payload: list[dict[str, Any]] = []
+        if m.get("content"):
+            parts_payload.append({"text": m["content"]})
+        if m.get("image_base64") and m.get("image_mime"):
+            parts_payload.append(
+                {
+                    "inline_data": {
+                        "mime_type": m["image_mime"],
+                        "data": m["image_base64"],
+                    }
+                }
+            )
+        if not parts_payload:
+            parts_payload.append({"text": ""})
+        contents_payload.append(
+            {
+                "role": "model" if m["role"] == "assistant" else "user",
+                "parts": parts_payload,
+            }
+        )
     gen_config: dict[str, Any] = {"temperature": temperature}
     if response_mime_type:
         gen_config["responseMimeType"] = response_mime_type
@@ -322,19 +368,36 @@ def chat(
     mode: str | None = None,
     source: str = "web",
     subject: str = "",
+    image_data: str | None = None,
+    image_base64: str | None = None,
+    image_mime: str | None = None,
 ) -> dict[str, Any]:
-    """Process a user study chat message, persist both turns to SQLite, and return result."""
-    clean_msg = message.strip()
+    """Process a user study chat message (with optional image), persist both turns to SQLite, and return result."""
+    clean_msg = (message or "").strip()
+    if image_data and (not image_base64 or not image_mime):
+        image_mime, image_base64 = parse_image_data_url(image_data)
+    elif image_base64 and image_mime and not image_data:
+        image_data = f"data:{image_mime};base64,{image_base64}"
+
     resolved_mode = detect_mode(clean_msg, mode)
 
     # Fetch recent shared history BEFORE inserting the new turn so we don't duplicate it
     history = get_messages(limit=14)
-    prompt_messages = [
+    prompt_messages: list[dict[str, Any]] = [
         {"role": m["role"], "content": m["content"]}
         for m in history
         if m.get("content")
     ]
-    prompt_messages.append({"role": "user", "content": clean_msg})
+    prompt_text = clean_msg or (
+        "Please examine this image and explain what is shown clearly for my 3rd year MBBS studies."
+        if image_base64 and image_mime
+        else ""
+    )
+    user_prompt_turn: dict[str, Any] = {"role": "user", "content": prompt_text}
+    if image_base64 and image_mime:
+        user_prompt_turn["image_base64"] = image_base64
+        user_prompt_turn["image_mime"] = image_mime
+    prompt_messages.append(user_prompt_turn)
 
     user_row = add_message(
         role="user",
@@ -342,12 +405,13 @@ def chat(
         source=source,
         mode=resolved_mode,
         subject=subject,
+        image_data=image_data,
     )
 
     system_prompt = _build_system_prompt(resolved_mode, subject=subject)
     reply_text, err = _call_gemini_sync(prompt_messages, system_prompt)
     if not reply_text:
-        reply_text = _fallback_chat_reply(clean_msg, resolved_mode, err or "unknown")
+        reply_text = _fallback_chat_reply(clean_msg or "Uploaded medical image", resolved_mode, err or "unknown")
 
     assistant_row = add_message(
         role="assistant",
@@ -364,6 +428,9 @@ def chat(
         "assistant_message": assistant_row,
         "used_fallback": err is not None,
     }
+
+
+generate_tutor_reply = chat
 
 
 def _extract_json_block(raw_text: str) -> Any:
