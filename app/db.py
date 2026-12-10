@@ -141,6 +141,14 @@ def init_db() -> None:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                message TEXT NOT NULL,
+                source TEXT DEFAULT 'web',
+                status TEXT DEFAULT 'open',
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -593,3 +601,34 @@ def save_schedule_config(payload: dict[str, Any]) -> dict[str, Any]:
             ),
         )
     return get_schedule_config()
+
+
+# --- Feedback helpers ---
+
+def add_feedback(message: str, source: str = "web") -> dict[str, Any]:
+    """Insert a feedback/bug report and return its row dict."""
+    cleaned = (message or "").strip()
+    if not cleaned:
+        raise ValueError("Feedback message cannot be empty")
+    clean_source = (source or "web").strip() or "web"
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO feedback (message, source, status, created_at)
+            VALUES (?, ?, 'open', ?)
+            """,
+            (cleaned, clean_source, now_iso),
+        )
+        row = conn.execute("SELECT * FROM feedback WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return dict(row)
+
+
+def list_feedback(limit: int = 50) -> list[dict[str, Any]]:
+    """Return recent feedback entries ordered newest first."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM feedback ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]

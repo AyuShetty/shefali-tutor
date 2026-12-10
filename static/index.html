@@ -830,6 +830,97 @@
       background: #fff1f2;
       color: #be123c;
     }
+
+    /* Header Actions & Feedback Modal */
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .feedback-trigger-btn {
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 800;
+      background: #fff;
+      color: var(--pink-600);
+      border: 1.8px solid var(--pink-300);
+      box-shadow: 0 4px 12px rgba(236, 64, 140, 0.12);
+    }
+    .feedback-trigger-btn:hover:not(:disabled) {
+      background: var(--pink-100);
+      transform: translateY(-1px);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9500;
+      background: rgba(67, 35, 51, 0.38);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+      animation: fadeSlide 0.18s ease;
+    }
+    .modal-card {
+      background: linear-gradient(160deg, #ffffff 0%, #fff4f9 100%);
+      border: 2px solid var(--pink-300);
+      border-radius: 24px;
+      box-shadow: 0 18px 42px rgba(136, 19, 73, 0.22);
+      width: 100%;
+      max-width: 460px;
+      padding: 22px;
+      position: relative;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .modal-title {
+      margin: 0;
+      font-family: 'Quicksand', 'Nunito', sans-serif;
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--berry);
+    }
+    .modal-close {
+      border: none;
+      background: var(--pink-100);
+      color: var(--pink-600);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 1.2rem;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-close:hover {
+      background: var(--pink-200);
+    }
+    .modal-sub {
+      margin: 0 0 14px;
+      font-size: 0.88rem;
+      color: var(--text-soft);
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+    }
   </style>
 </head>
 <body>
@@ -876,6 +967,11 @@
           <h1 class="brand-title">Shefali's Study Den 🐷💖🐱</h1>
           <p class="brand-sub">3rd Year MBBS (RGUHS CBME / RS4) · BGS Global Institute of Medical Sciences, Bangalore</p>
         </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="openFeedbackBtn" class="btn feedback-trigger-btn" title="Report a bug or suggest a feature">
+          🐛 Report Issue
+        </button>
       </div>
     </header>
 
@@ -2123,7 +2219,83 @@
       await loadHealth();
       await Promise.all([loadSettings(), loadChatHistory(true), loadTasks(), loadFlashcards()]);
     })();
+
+    // --- Feedback / Report Issue Modal ---
+    const feedbackModal = $('#feedbackModal');
+    const feedbackForm = $('#feedbackForm');
+    const feedbackMessage = $('#feedbackMessage');
+    const feedbackSubmitBtn = $('#feedbackSubmitBtn');
+
+    function openFeedbackModal() {
+      if (!feedbackModal) return;
+      feedbackModal.classList.add('open');
+      feedbackModal.setAttribute('aria-hidden', 'false');
+      setTimeout(() => feedbackMessage?.focus(), 40);
+    }
+
+    function closeFeedbackModal() {
+      if (!feedbackModal) return;
+      feedbackModal.classList.remove('open');
+      feedbackModal.setAttribute('aria-hidden', 'true');
+    }
+
+    $('#openFeedbackBtn')?.addEventListener('click', openFeedbackModal);
+    $('#closeFeedbackBtn')?.addEventListener('click', closeFeedbackModal);
+    $('#cancelFeedbackBtn')?.addEventListener('click', closeFeedbackModal);
+
+    feedbackModal?.addEventListener('click', (e) => {
+      if (e.target === feedbackModal) closeFeedbackModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && feedbackModal?.classList.contains('open')) {
+        closeFeedbackModal();
+      }
+    });
+
+    feedbackForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const message = (feedbackMessage?.value || '').trim();
+      if (!message) {
+        showToast('Please type a short note before sending 💖', 'error');
+        feedbackMessage?.focus();
+        return;
+      }
+      feedbackSubmitBtn.disabled = true;
+      feedbackSubmitBtn.textContent = 'Sending... 💌';
+      try {
+        await api('/api/feedback', {
+          method: 'POST',
+          body: JSON.stringify({ message, source: 'web' }),
+        });
+        feedbackMessage.value = '';
+        closeFeedbackModal();
+        showToast('🐛 Feedback sent! Ayush has been pinged on WhatsApp 💖', 'success', 4200);
+      } catch (err) {
+        showToast(`Could not send feedback: ${err.message}`, 'error', 4200);
+      } finally {
+        feedbackSubmitBtn.disabled = false;
+        feedbackSubmitBtn.textContent = 'Send Feedback 💌';
+      }
+    });
   </script>
+  <div id="feedbackModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="feedbackModalTitle" class="modal-title">🐛 Report Issue / Feedback 💖</h2>
+        <button type="button" id="closeFeedbackBtn" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-sub">Spot a weird bug, want a new study feature, or need something tweaked? Send a note and Ayush gets an instant WhatsApp ping!</p>
+      <form id="feedbackForm">
+        <label for="feedbackMessage">What happened or what should we improve?</label>
+        <textarea id="feedbackMessage" rows="4" maxlength="4000" required placeholder="e.g. Flashcard flip didn't work on mobile, or please add a PYQ filter..."></textarea>
+        <div class="modal-actions">
+          <button type="button" id="cancelFeedbackBtn" class="btn btn-soft">Cancel</button>
+          <button type="submit" id="feedbackSubmitBtn" class="btn btn-primary">Send Feedback 💌</button>
+        </div>
+      </form>
+    </div>
+  </div>
   <footer style="text-align:center; padding:18px 12px 26px; font-size:0.88rem; color:#9d4e73;">
     Made with ❤️ by <a href="https://ayushetty.me" target="_blank" rel="noopener noreferrer" style="color:#d63384; font-weight:600; text-decoration:none;">Ayush Shetty</a>
   </footer>

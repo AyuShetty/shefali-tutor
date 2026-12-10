@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.db import (
+    add_feedback,
     clear_messages,
     create_flashcard,
     create_task,
@@ -23,6 +24,7 @@ from app.db import (
     get_messages,
     get_schedule_config,
     init_db,
+    list_feedback,
     list_flashcards,
     list_tasks,
     load_env_file,
@@ -30,6 +32,7 @@ from app.db import (
     update_flashcard_mastery,
     update_task,
 )
+from app.notifications import send_feedback_whatsapp_alert
 from app.scheduler import auto_reschedule_missed
 from app.tutor import chat as tutor_chat
 from app.tutor import generate_flashcards as tutor_generate_flashcards
@@ -141,6 +144,11 @@ class SettingsUpdate(BaseModel):
     daily_study_goal_hours: float | None = None
     next_internal_date: str | None = None
     notes: str | None = None
+
+
+class FeedbackCreate(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)
+    source: str = Field(default="web", max_length=40)
 
 
 # --- Routes ---
@@ -359,3 +367,23 @@ def api_save_settings(req: SettingsUpdate) -> dict[str, Any]:
     init_db()
     updated = save_schedule_config(req.model_dump(exclude_unset=True))
     return {"settings": updated}
+
+
+# --- Feedback Endpoints ---
+
+
+@app.get("/api/feedback")
+def api_list_feedback(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+    init_db()
+    return {"feedback": list_feedback(limit=limit)}
+
+
+@app.post("/api/feedback")
+def api_create_feedback(req: FeedbackCreate) -> dict[str, Any]:
+    init_db()
+    try:
+        item = add_feedback(message=req.message, source=req.source)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    notified = send_feedback_whatsapp_alert(item)
+    return {"feedback": item, "notified": notified}

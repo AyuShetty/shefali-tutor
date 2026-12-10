@@ -14,7 +14,8 @@ from typing import Any
 
 import httpx
 
-from app.db import init_db, list_tasks, load_env_file, update_task
+from app.db import add_feedback, init_db, list_tasks, load_env_file, update_task
+from app.notifications import send_feedback_whatsapp_alert
 from app.scheduler import auto_reschedule_missed
 from app.tutor import chat as tutor_chat
 from app.tutor import generate_flashcards
@@ -132,7 +133,8 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> Non
             "• `/flashcard <subject> | <topic>` — 🃏 Generate & save flashcards\n"
             "• `/missed` — 🐷 Auto-reschedule today's/missed tasks evenly\n"
             "• `/tasks` — 📋 View your pending checklist\n"
-            "• `/done <id>` — ✅ Mark a task completed"
+            "• `/done <id>` — ✅ Mark a task completed\n"
+            "• `/feedback <message>` — 🐛 Report an issue or send feedback"
         )
         send_text(client, token, chat_id, welcome)
         return
@@ -178,6 +180,27 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> Non
             send_text(client, token, chat_id, f"Couldn't find task `#{task_id}` 🐱")
         else:
             send_text(client, token, chat_id, f"✅ Yayy! Marked **[{updated['subject']}] {updated['title']}** as DONE! 🐷💖")
+        return
+
+    if lower.startswith("/feedback"):
+        parts = text.split(maxsplit=1)
+        fb_msg = parts[1].strip() if len(parts) > 1 else ""
+        if not fb_msg:
+            send_text(
+                client,
+                token,
+                chat_id,
+                "Usage: `/feedback <your message or bug report>` 🐛\nExample: `/feedback Flashcard flip button got stuck on mobile`",
+            )
+            return
+        item = add_feedback(message=fb_msg, source="telegram")
+        send_feedback_whatsapp_alert(item)
+        send_text(
+            client,
+            token,
+            chat_id,
+            f"🐛 Feedback saved (`#{item['id']}`)! Ayush has been pinged on WhatsApp 💖",
+        )
         return
 
     if lower.startswith("/flashcard"):
