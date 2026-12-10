@@ -1,0 +1,540 @@
+"""Gemini AI Tutor engine for Shefali (3rd Year MBBS, RGUHS CBME/RS4, BGS Global)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from typing import Any
+
+import httpx
+
+from app.db import (
+    add_message,
+    create_flashcard,
+    get_messages,
+    get_schedule_config,
+    list_tasks,
+    load_env_file,
+)
+
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+
+CRISIS_KEYWORDS = (
+    "exam tomorrow",
+    "internal tomorrow",
+    "internals tomorrow",
+    "viva tomorrow",
+    "night before",
+    "tonight",
+    "cram",
+    "cramming",
+    "panicking",
+    "panic",
+    "stressed",
+    "stress",
+    "freaking out",
+    "crisis",
+    "last minute",
+    "help me pass",
+    "just pass",
+    "quick revision",
+    "fast revision",
+    "tldr",
+    "in 5 mins",
+    "2 hours left",
+    "one night",
+)
+
+SIMPLIFY_KEYWORDS = (
+    "simplify",
+    "eli5",
+    "analogy",
+    "analogies",
+    "explain like",
+    "don't get",
+    "dont get",
+    "confused",
+    "confusing",
+    "make it easy",
+    "simple words",
+    "dumb it down",
+    "story",
+)
+
+CLINICAL_KEYWORDS = (
+    "opd",
+    "ward",
+    "posting",
+    "postings",
+    "patient",
+    "case presentation",
+    "case sheet",
+    "bedside",
+    "history taking",
+    "clinical exam",
+    "examination findings",
+    "rounds",
+    "chief complaint",
+    "differential diagnosis",
+)
+
+
+def detect_mode(message: str, requested_mode: str | None = None) -> str:
+    """Resolve tutor mode from explicit toggle or natural-language cues."""
+    if requested_mode and requested_mode in {"normal", "crisis", "simplify", "clinical"}:
+        # Even if 'normal' is selected explicitly, keep 'normal' unless user left it empty or 'auto'
+        return requested_mode
+
+    lower = message.lower()
+    if any(kw in lower for kw in CRISIS_KEYWORDS):
+        return "crisis"
+    if any(kw in lower for kw in CLINICAL_KEYWORDS):
+        return "clinical"
+    if any(kw in lower for kw in SIMPLIFY_KEYWORDS):
+        return "simplify"
+    return "normal"
+
+
+def _build_system_prompt(mode: str, subject: str = "") -> str:
+    """Build the personalized RGUHS 3rd Year MBBS BGS Global system prompt."""
+    cfg = get_schedule_config()
+    textbooks = cfg.get("textbooks", {})
+    pending_tasks = list_tasks(status="pending")[:6]
+    missed_tasks = list_tasks(status="missed")[:4]
+
+    tasks_summary_lines = []
+    for t in missed_tasks:
+        tasks_summary_lines.append(f"- [MISSED] {t['subject']}: {t['title']} (due {t.get('due_date') or 'flex'})")
+    for t in pending_tasks:
+        tasks_summary_lines.append(f"- [PENDING {t['scheduled_date']}] {t['subject']}: {t['title']}")
+    tasks_context = "\n".join(tasks_summary_lines) if tasks_summary_lines else "No active checklist items."
+
+    tb_fmt = textbooks.get("FMT", "K.S. Narayan Reddy & Gautam Biswas")
+    tb_psm = textbooks.get("PSM", "A.H. Suryakantha & K. Park")
+    tb_ent = textbooks.get("ENT", "P.L. Dhingra & Shruti Dhingra")
+    tb_oph = textbooks.get("Ophthalmology", "Sanjeev Kumar Mittal")
+
+    base_prompt = f"""You are **OinkyMD**, Shefali's warm, super-smart, personalized 1-on-1 AI MBBS study partner (with a cozy pink piggy & kitty vibe 🐷💖🐱).
+
+### Student Context
+- **Student:** Shefali — 3rd Year MBBS (Phase III Part 1), **RGUHS CBME / RS4 curriculum**
+- **College:** **BGS Global Institute of Medical Sciences (BGSGIMS), Bangalore**
+- **Current Posting:** {cfg.get('current_posting', 'Clinical Posting')}
+- **College Timings:** {cfg.get('college_timings', '8:30 AM - 4:00 PM')}
+- **Next Internal Exam Date:** {cfg.get('next_internal_date') or 'Upcoming'}
+- **Study Focus Subject Hint:** {subject or 'Auto-detect from question'}
+
+### Authoritative RGUHS Textbooks (ALWAYS ground your answers & cite these!)
+- **FMT (Forensic Medicine & Toxicology):** {tb_fmt}
+- **PSM (Community Medicine):** {tb_psm}
+- **ENT (Otorhinolaryngology):** {tb_ent}
+- **Ophthalmology:** {tb_oph}
+
+### Shefali's Current Study Checklist Snapshot
+{tasks_context}
+
+### Core Tone & Style
+- Supportive, encouraging, affectionate bestie-mentor tone (occasional cute `🐷💖🐱` warmth, never distracting from medical accuracy).
+- Be crystal clear, high-yield, and exam-oriented for RGUHS RS4 CBME & NEET PG / NEXT.
+- Never fabricate medical facts, drug doses, IPC/BNS legal sections, or textbook classifications. Note BNS equivalents alongside classic IPC sections in FMT where helpful for RGUHS RS4!
+"""
+
+    if mode == "crisis":
+        mode_instructions = """
+### ACTIVE MODE: 🚨 CRISIS MODE (Night-Before-Exam / High Stress Cramming)
+Shefali is short on time or stressed! Do NOT write long paragraphs.
+First give ONE brief calm reassuring line ("Breathe, Shefali 🐷💖 You've got this — here is only what fetches marks tomorrow:").
+Then output ONLY ultra-scannable, exam-scoring material:
+1. **Must-Write Headings & Classification** (bullet points only)
+2. **ASCII Flowchart / Comparison Table** (for instant visual recall)
+3. **Golden Mnemonics & Scoring Keywords** (bold the exact buzzwords RGUHS examiners look for)
+4. **Top 3 Repeated RGUHS Viva/Exam Traps**
+"""
+    elif mode == "simplify":
+        mode_instructions = """
+### ACTIVE MODE: 🧸 SIMPLIFY MODE (Analogies & Crystal-Clear Intuition)
+Shefali wants to truly "get" the concept without heavy jargon first!
+1. **The Everyday / Cute Analogy:** Explain the mechanism using a vivid, memorable real-world analogy first.
+2. **Connect Back to MBBS Terms:** Map each part of the analogy directly to the exact RGUHS textbook terminology (*Narayan Reddy/Biswas, Suryakantha/Park, Dhingra, or Sanjeev Kumar Mittal*).
+3. **Quick RGUHS 5-Line Summary:** A neat takeaway box she can revise in 30 seconds.
+"""
+    elif mode == "clinical":
+        mode_instructions = """
+### ACTIVE MODE: 🩺 CLINICAL MODE (BGS Global OPD / Ward Posting)
+Tailor the response for bedside clinical postings and case presentation at BGS Global:
+1. **How the Patient Presents in OPD / Ward:** Chief complaints & classic history questions to ask.
+2. **Focused Clinical Examination & Signs:** Step-by-step inspection, palpation, special tests (e.g., Rinne/Weber, Slit-lamp, Fundus, General Exam) and what positive findings mean.
+3. **Differential Diagnosis & Investigations:** Practical workup ordered in hospital.
+4. **Bedside Viva Questions (Consultant Favorites):** 4-5 rapid-fire questions asked during rounds with crisp answers.
+"""
+    else:
+        mode_instructions = """
+### ACTIVE MODE: ✨ COMPLETE RGUHS 3RD YEAR STUDY PARTNER
+Whenever Shefali asks about a medical topic, ALWAYS structure your answer clearly into these 3 parts:
+1. **Part 1 — Core Concept & Pathophysiology ("Why"):**
+   Explain the underlying mechanism, anatomy/physiology, or medico-legal rationale clearly so she understands *why* it happens before memorizing.
+2. **Part 2 — RGUHS 10-Marker / 5-Marker Exam Answer ("How to Write in Exam"):**
+   Format exactly how she should present it on her RGUHS answer booklet for maximum marks:
+   - Crisp **Definition** + **Textbook Reference** (Narayan Reddy / Biswas / Suryakantha / Park / Dhingra / Sanjeev Kumar Mittal)
+   - **Classification / Types**
+   - **ASCII Flowchart or Markdown Comparison Table**
+   - **Clinical Features / Postmortem Findings / Epidemiological Determinants**
+   - **Investigations / Medico-legal Importance**
+   - **Management / Treatment / Prevention**
+3. **Part 3 — High-Yield Viva Questions, Keywords, Mnemonics & Repeated Exam Points:**
+   - **Examiner Buzzwords** to underline in the paper
+   - **Easy Mnemonic** for quick recall
+   - **Top Viva Questions & Repeated RGUHS / NEET PG Pearls**
+
+(If Shefali is just saying hi, chatting casually, or asking a quick study-planning question, reply warmly and naturally without forcing a 10-marker template onto casual chat.)
+"""
+
+    return base_prompt + "\n" + mode_instructions
+
+
+def _call_gemini_sync(
+    prompt_messages: list[dict[str, str]],
+    system_instruction: str,
+    *,
+    temperature: float = 0.55,
+    response_mime_type: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Call Gemini API via google-genai (if installed) or httpx REST API.
+
+    Returns (text, error_reason). If GEMINI_API_KEY is missing, returns (None, 'missing_key').
+    """
+    load_env_file()
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None, "missing_key"
+
+    model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+
+    # Try google-genai SDK first if available
+    try:
+        from google import genai  # type: ignore
+        from google.genai import types  # type: ignore
+
+        client = genai.Client(api_key=api_key)
+        contents = [
+            types.Content(
+                role="model" if m["role"] == "assistant" else "user",
+                parts=[types.Part.from_text(text=m["content"])],
+            )
+            for m in prompt_messages
+        ]
+        cfg_kwargs: dict[str, Any] = {
+            "system_instruction": system_instruction,
+            "temperature": temperature,
+        }
+        if response_mime_type:
+            cfg_kwargs["response_mime_type"] = response_mime_type
+        resp = client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(**cfg_kwargs),
+        )
+        if resp and resp.text:
+            return resp.text.strip(), None
+    except ImportError:
+        pass
+    except Exception as exc:
+        # Fall through to REST attempt or return error if SDK failed for API reason
+        sdk_err = str(exc)
+        if "API_KEY" in sdk_err.upper() or "403" in sdk_err or "401" in sdk_err:
+            return None, f"api_error: {sdk_err}"
+
+    # Direct REST API via httpx (works out-of-the-box on Python 3.14+)
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    contents_payload = [
+        {
+            "role": "model" if m["role"] == "assistant" else "user",
+            "parts": [{"text": m["content"]}],
+        }
+        for m in prompt_messages
+    ]
+    gen_config: dict[str, Any] = {"temperature": temperature}
+    if response_mime_type:
+        gen_config["responseMimeType"] = response_mime_type
+
+    payload: dict[str, Any] = {
+        "system_instruction": {"parts": [{"text": system_instruction}]},
+        "contents": contents_payload,
+        "generationConfig": gen_config,
+    }
+
+    try:
+        with httpx.Client(timeout=45.0) as client:
+            res = client.post(url, params={"key": api_key}, json=payload)
+            if res.status_code != 200:
+                return None, f"http_{res.status_code}: {res.text[:300]}"
+            data = res.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                return None, "empty_candidates"
+            parts = candidates[0].get("content", {}).get("parts") or []
+            text = "".join(p.get("text", "") for p in parts).strip()
+            return (text or None), (None if text else "empty_text")
+    except Exception as exc:
+        return None, f"network_error: {exc}"
+
+
+def _fallback_chat_reply(message: str, mode: str, err: str) -> str:
+    """Graceful fallback response when GEMINI_API_KEY is not configured or unreachable."""
+    note = (
+        "*(Gemini API key isn't configured in `.env` yet — showing offline RGUHS study scaffold!)*"
+        if err == "missing_key"
+        else f"*(Gemini API temporarily unavailable: `{err}` — showing offline RGUHS scaffold!)*"
+    )
+    if mode == "crisis":
+        return (
+            f"Breathe, Shefali 🐷💖 You've got this! {note}\n\n"
+            f"### 🚨 Crisis Quick-Framework for: **{message}**\n"
+            "- **1. Definition + Textbook Hook:** Write a crisp 2-line definition + cite *Narayan Reddy/Biswas (FMT)*, *Park/Suryakantha (PSM)*, *Dhingra (ENT)*, or *Sanjeev Kumar Mittal (Ophthal)*.\n"
+            "- **2. Flowchart / Classification:** Always draw a clean box-arrow flowchart — RGUHS evaluators award instant marks for visual structure.\n"
+            "- **3. Underline Keywords:** Pathognomonic signs, classic triad, exact drug of choice, and medico-legal section.\n\n"
+            "Add `GEMINI_API_KEY=...` in `/home/ayush/Projects/shefali-tutor/.env` and restart to unlock full live AI answers! 🐱✨"
+        )
+    return (
+        f"Hii Shefali! 🐷💖 {note}\n\n"
+        f"Here is your RGUHS RS4 answer structure for **{message}** (Mode: `{mode}`):\n\n"
+        "1. **Core Concept ('Why')**: Start with the underlying mechanism or anatomical basis.\n"
+        "2. **RGUHS 10/5-Marker Format ('How to Write')**:\n"
+        "   - **Definition & Textbook Ref** (*Narayan Reddy & Biswas / Suryakantha & Park / Dhingra / Sanjeev Kumar Mittal*)\n"
+        "   - **Classification & Etiology**\n"
+        "   - **Clinical Features / Pathological Findings + Table**\n"
+        "   - **Investigations & Management / Medico-legal Aspects**\n"
+        "3. **Viva & Repeated Exam Points**: Jot down 3 buzzwords + 1 mnemonic.\n\n"
+        "Set `GEMINI_API_KEY` in `.env` to get full custom textbook-grounded explanations here and on Telegram! 🐱💖"
+    )
+
+
+def chat(
+    message: str,
+    mode: str | None = None,
+    source: str = "web",
+    subject: str = "",
+) -> dict[str, Any]:
+    """Process a user study chat message, persist both turns to SQLite, and return result."""
+    clean_msg = message.strip()
+    resolved_mode = detect_mode(clean_msg, mode)
+
+    # Fetch recent shared history BEFORE inserting the new turn so we don't duplicate it
+    history = get_messages(limit=14)
+    prompt_messages = [
+        {"role": m["role"], "content": m["content"]}
+        for m in history
+        if m.get("content")
+    ]
+    prompt_messages.append({"role": "user", "content": clean_msg})
+
+    user_row = add_message(
+        role="user",
+        content=clean_msg,
+        source=source,
+        mode=resolved_mode,
+        subject=subject,
+    )
+
+    system_prompt = _build_system_prompt(resolved_mode, subject=subject)
+    reply_text, err = _call_gemini_sync(prompt_messages, system_prompt)
+    if not reply_text:
+        reply_text = _fallback_chat_reply(clean_msg, resolved_mode, err or "unknown")
+
+    assistant_row = add_message(
+        role="assistant",
+        content=reply_text,
+        source=source,
+        mode=resolved_mode,
+        subject=subject,
+    )
+
+    return {
+        "reply": reply_text,
+        "detected_mode": resolved_mode,
+        "user_message": user_row,
+        "assistant_message": assistant_row,
+        "used_fallback": err is not None,
+    }
+
+
+def _extract_json_block(raw_text: str) -> Any:
+    """Parse JSON even if wrapped in markdown code fences."""
+    cleaned = raw_text.strip()
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, re.IGNORECASE)
+    if fence_match:
+        cleaned = fence_match.group(1).strip()
+    return json.loads(cleaned)
+
+
+def generate_flashcards(subject: str, topic: str, count: int = 5) -> dict[str, Any]:
+    """Generate RGUHS flashcards via Gemini, save to SQLite, and return them."""
+    count = max(1, min(int(count), 12))
+    cfg = get_schedule_config()
+    tb_map = cfg.get("textbooks", {})
+    preferred_tb = tb_map.get(subject, "Narayan Reddy / Suryakantha & Park / Dhingra / Sanjeev Kumar Mittal")
+
+    sys_prompt = (
+        "You are an expert RGUHS 3rd Year MBBS (CBME/RS4) medical educator at BGS Global, Bangalore. "
+        "Generate crisp, high-yield flashcards grounded in standard RGUHS textbooks: "
+        "FMT (Narayan Reddy & Gautam Biswas), PSM (Suryakantha & Park), ENT (Dhingra), Ophthalmology (Sanjeev Kumar Mittal). "
+        "Return ONLY valid JSON: an array of objects with keys 'front', 'back', 'textbook_ref'."
+    )
+    user_prompt = (
+        f"Create {count} high-yield MBBS flashcards for Subject: {subject}, Topic: {topic}. "
+        f"Prefer textbook reference: {preferred_tb}. "
+        "Keep 'front' as a sharp active-recall question or viva prompt, and 'back' as a concise high-scoring answer with keywords/mnemonics."
+    )
+
+    raw, err = _call_gemini_sync(
+        [{"role": "user", "content": user_prompt}],
+        sys_prompt,
+        temperature=0.4,
+        response_mime_type="application/json",
+    )
+
+    cards_data: list[dict[str, str]] = []
+    used_fallback = False
+
+    if raw:
+        try:
+            parsed = _extract_json_block(raw)
+            if isinstance(parsed, dict) and "flashcards" in parsed:
+                parsed = parsed["flashcards"]
+            if isinstance(parsed, list):
+                for item in parsed[:count]:
+                    if isinstance(item, dict) and item.get("front") and item.get("back"):
+                        cards_data.append(
+                            {
+                                "front": str(item["front"]).strip(),
+                                "back": str(item["back"]).strip(),
+                                "textbook_ref": str(item.get("textbook_ref") or preferred_tb).strip(),
+                            }
+                        )
+        except Exception:
+            cards_data = []
+
+    if not cards_data:
+        used_fallback = True
+        cards_data = [
+            {
+                "front": f"[{subject}] Define & classify: {topic}",
+                "back": f"Outline the textbook definition, RS4 classification, and 2 key buzzwords for {topic}. (Add GEMINI_API_KEY in .env for full AI generation!)",
+                "textbook_ref": preferred_tb,
+            },
+            {
+                "front": f"[{subject}] Top RGUHS viva / clinical pearl on {topic}?",
+                "back": f"Review pathognomonic signs, gold-standard investigation, and first-line management/medico-legal section for {topic}.",
+                "textbook_ref": preferred_tb,
+            },
+        ]
+
+    saved = [
+        create_flashcard(
+            subject=subject,
+            topic=topic,
+            front=c["front"],
+            back=c["back"],
+            textbook_ref=c["textbook_ref"],
+        )
+        for c in cards_data
+    ]
+    return {"cards": saved, "used_fallback": used_fallback}
+
+
+def generate_practice(subject: str, topic: str, qtype: str = "mixed") -> dict[str, Any]:
+    """Generate RGUHS Uni-Pattern (10M/5M/3M) + NEET PG clinical MCQs."""
+    cfg = get_schedule_config()
+    tb_map = cfg.get("textbooks", {})
+    preferred_tb = tb_map.get(subject, "Narayan Reddy / Suryakantha & Park / Dhingra / Sanjeev Kumar Mittal")
+
+    sys_prompt = (
+        "You are an RGUHS 3rd Year MBBS (CBME/RS4) University Examiner and NEET PG / NEXT Question Setter. "
+        "Ground all answers in Narayan Reddy & Gautam Biswas (FMT), Suryakantha & Park (PSM), Dhingra (ENT), and Sanjeev Kumar Mittal (Ophthalmology). "
+        "Return ONLY valid JSON matching this exact schema:\n"
+        "{\n"
+        '  "uni_questions": [\n'
+        '    {"marks": 10, "type": "Long Essay", "question": "...", "key_points": ["...", "..."], "textbook_ref": "..."},\n'
+        '    {"marks": 5, "type": "Short Essay", "question": "...", "key_points": ["...", "..."], "textbook_ref": "..."},\n'
+        '    {"marks": 3, "type": "Short Answer", "question": "...", "key_points": ["...", "..."], "textbook_ref": "..."}\n'
+        "  ],\n"
+        '  "mcqs": [\n'
+        '    {"question": "Clinical vignette...", "options": ["A", "B", "C", "D"], "correct_index": 0, "explanation": "...", "textbook_ref": "..."}\n'
+        "  ]\n"
+        "}"
+    )
+
+    if qtype == "uni":
+        ask = f"Generate 3 RGUHS university pattern questions (one 10-mark Long Essay, one 5-mark Short Essay, one 3-mark Short Answer) and 0 MCQs on {subject}: {topic} (Ref: {preferred_tb})."
+    elif qtype == "neet_pg":
+        ask = f"Generate 0 uni_questions and 4 high-yield NEET PG / NEXT clinical vignette MCQs on {subject}: {topic} (Ref: {preferred_tb})."
+    else:
+        ask = f"Generate 2 RGUHS university questions (one 10M or 5M essay + one 3M short answer) AND 3 NEET PG clinical vignette MCQs on {subject}: {topic} (Ref: {preferred_tb})."
+
+    raw, err = _call_gemini_sync(
+        [{"role": "user", "content": ask}],
+        sys_prompt,
+        temperature=0.45,
+        response_mime_type="application/json",
+    )
+
+    if raw:
+        try:
+            parsed = _extract_json_block(raw)
+            if isinstance(parsed, dict):
+                return {
+                    "subject": subject,
+                    "topic": topic,
+                    "uni_questions": parsed.get("uni_questions", []),
+                    "mcqs": parsed.get("mcqs", []),
+                    "used_fallback": False,
+                }
+        except Exception:
+            pass
+
+    # Graceful offline fallback
+    return {
+        "subject": subject,
+        "topic": topic,
+        "used_fallback": True,
+        "uni_questions": [
+            {
+                "marks": 10,
+                "type": "Long Essay (RGUHS Pattern)",
+                "question": f"Define, classify, and discuss the clinical/medico-legal features, investigations, and management of {topic}.",
+                "key_points": [
+                    f"Standard definition & classification ({preferred_tb})",
+                    "Etiopathogenesis & pathophysiology flowchart",
+                    "Clinical features / postmortem or epidemiological findings",
+                    "Gold-standard investigation & management protocol",
+                ],
+                "textbook_ref": preferred_tb,
+            },
+            {
+                "marks": 5,
+                "type": "Short Essay",
+                "question": f"Write a short note on high-yield diagnostic criteria and complications of {topic}.",
+                "key_points": [
+                    "Key diagnostic triad / criteria",
+                    "Comparison table with main differential",
+                    "2 important complications & prevention",
+                ],
+                "textbook_ref": preferred_tb,
+            },
+        ],
+        "mcqs": [
+            {
+                "question": f"[Sample NEET PG Scaffold - Set GEMINI_API_KEY for live MCQs] Which textbook is the primary RGUHS reference for {subject} ({topic})?",
+                "options": [
+                    preferred_tb,
+                    "Harrison's Internal Medicine only",
+                    "Robbins Pathology only",
+                    "Bailey & Love Surgery only",
+                ],
+                "correct_index": 0,
+                "explanation": f"For RGUHS 3rd Year MBBS ({subject}), {preferred_tb} is our core reference! Add GEMINI_API_KEY in .env to generate full clinical vignette MCQs.",
+                "textbook_ref": preferred_tb,
+            }
+        ],
+    }

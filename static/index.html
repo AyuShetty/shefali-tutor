@@ -1,0 +1,1859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shefali's Study Den 🐷💖🐱 | 3rd Year MBBS RGUHS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-1: #fff5f9;
+      --bg-2: #ffe5f0;
+      --bg-card: rgba(255, 255, 255, 0.92);
+      --pink-50: #fff0f6;
+      --pink-100: #ffe0ed;
+      --pink-200: #ffc2dc;
+      --pink-300: #ff94c2;
+      --pink-400: #ff66a8;
+      --pink-500: #ec408c;
+      --pink-600: #c8236d;
+      --berry: #881349;
+      --text-main: #432333;
+      --text-soft: #7b5468;
+      --border-soft: #f9c8dd;
+      --mint: #10b981;
+      --mint-bg: #ecfdf5;
+      --amber: #f59e0b;
+      --amber-bg: #fffbeb;
+      --rose-alert: #e11d48;
+      --rose-bg: #fff1f2;
+      --shadow-cute: 0 10px 28px rgba(236, 64, 140, 0.11);
+      --radius-lg: 22px;
+      --radius-md: 15px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(255, 182, 217, 0.45), transparent 36%),
+        radial-gradient(circle at 88% 15%, rgba(255, 209, 229, 0.55), transparent 38%),
+        radial-gradient(circle at 75% 88%, rgba(255, 192, 221, 0.4), transparent 35%),
+        linear-gradient(160deg, var(--bg-1) 0%, var(--bg-2) 100%);
+      padding-bottom: 40px;
+    }
+
+    /* Subtle floating paw & heart backdrop */
+    .floating-doodles {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+      opacity: 0.25;
+      font-size: 24px;
+    }
+    .doodle {
+      position: absolute;
+      animation: floatBob 7s ease-in-out infinite;
+    }
+    .doodle:nth-child(1) { top: 8%; left: 4%; animation-delay: 0s; }
+    .doodle:nth-child(2) { top: 22%; right: 6%; animation-delay: 1.5s; }
+    .doodle:nth-child(3) { bottom: 18%; left: 7%; animation-delay: 3s; }
+    .doodle:nth-child(4) { bottom: 10%; right: 8%; animation-delay: 4.2s; }
+    .doodle:nth-child(5) { top: 55%; left: 2%; animation-delay: 2.1s; }
+
+    @keyframes floatBob {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(6deg); }
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 18px 16px 32px;
+    }
+
+    /* Header */
+    .hero-header {
+      background: linear-gradient(135deg, #ffffff 0%, #ffeaf3 60%, #ffd9ea 100%);
+      border: 2px solid var(--border-soft);
+      border-radius: 28px;
+      padding: 18px 24px;
+      box-shadow: var(--shadow-cute);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .mascot-pair {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff;
+      padding: 8px 12px;
+      border-radius: 20px;
+      border: 2px dashed var(--pink-300);
+      box-shadow: 0 4px 12px rgba(236, 64, 140, 0.12);
+    }
+
+    .brand-title {
+      font-family: 'Quicksand', 'Nunito', sans-serif;
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--berry);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand-sub {
+      margin: 4px 0 0;
+      font-size: 0.92rem;
+      color: var(--text-soft);
+      font-weight: 600;
+    }
+
+    .status-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      background: #fff;
+      border: 1.5px solid var(--pink-200);
+      color: var(--pink-600);
+    }
+    .pill.ok {
+      border-color: #a7f3d0;
+      background: #ecfdf5;
+      color: #047857;
+    }
+    .pill.warn {
+      border-color: #fde68a;
+      background: #fffbeb;
+      color: #b45309;
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      border: 2px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--text-soft);
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.95rem;
+      padding: 11px 18px;
+      border-radius: 18px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tab-btn:hover {
+      border-color: var(--pink-400);
+      color: var(--pink-600);
+      transform: translateY(-1px);
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--pink-400), var(--pink-500));
+      color: #fff;
+      border-color: var(--pink-500);
+      box-shadow: 0 8px 18px rgba(236, 64, 140, 0.28);
+    }
+
+    .tab-panel {
+      display: none;
+    }
+    .tab-panel.active {
+      display: block;
+      animation: fadeSlide 0.22s ease;
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Cards & Controls */
+    .card {
+      background: var(--bg-card);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-cute);
+      backdrop-filter: blur(8px);
+    }
+
+    .card-title {
+      margin: 0 0 12px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--berry);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.9rem;
+      padding: 10px 16px;
+      border-radius: 14px;
+      border: none;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--pink-400), var(--pink-500));
+      color: #fff;
+      box-shadow: 0 6px 14px rgba(236, 64, 140, 0.26);
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 18px rgba(236, 64, 140, 0.34);
+    }
+    .btn-soft {
+      background: var(--pink-100);
+      color: var(--pink-600);
+      border: 1.5px solid var(--pink-200);
+    }
+    .btn-soft:hover:not(:disabled) {
+      background: var(--pink-200);
+    }
+    .btn-danger {
+      background: #ffe4e6;
+      color: #be123c;
+      border: 1.5px solid #fecdd3;
+    }
+    .btn-mint {
+      background: #d1fae5;
+      color: #065f46;
+      border: 1.5px solid #a7f3d0;
+    }
+    .btn-amber {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1.5px solid #fde68a;
+    }
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.8rem;
+      border-radius: 10px;
+    }
+
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 0.94rem;
+      color: var(--text-main);
+      background: #fff;
+      border: 1.8px solid var(--pink-200);
+      border-radius: 13px;
+      padding: 10px 13px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      width: 100%;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--pink-400);
+      box-shadow: 0 0 0 3px rgba(255, 102, 168, 0.18);
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-soft);
+      margin-bottom: 5px;
+    }
+
+    /* Chat Tab */
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .chat-controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1.5px dashed var(--pink-200);
+      margin-bottom: 12px;
+    }
+
+    .mode-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .mode-pill {
+      background: var(--pink-50);
+      border: 1.5px solid var(--pink-200);
+      color: var(--text-soft);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-family: inherit;
+      font-size: 0.83rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-pill.active {
+      background: var(--pink-500);
+      border-color: var(--pink-500);
+      color: #fff;
+    }
+    .mode-pill[data-mode="crisis"].active {
+      background: linear-gradient(135deg, #f43f5e, #be123c);
+      border-color: #be123c;
+    }
+
+    .quick-prompts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .prompt-chip {
+      background: #fff;
+      border: 1.5px solid var(--pink-200);
+      color: var(--pink-600);
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .prompt-chip:hover {
+      background: var(--pink-100);
+    }
+
+    .chat-messages {
+      height: 500px;
+      overflow-y: auto;
+      padding: 12px;
+      background: linear-gradient(180deg, #fff9fc 0%, #fff2f7 100%);
+      border: 1.5px solid var(--pink-100);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 88%;
+    }
+    .msg-row.user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+    .msg-row.assistant {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .msg-meta {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--text-soft);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      background: var(--pink-100);
+      color: var(--pink-600);
+    }
+    .badge.tg {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .badge.crisis {
+      background: #ffe4e6;
+      color: #be123c;
+    }
+    .badge.simplify {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .badge.clinical {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .msg-bubble {
+      padding: 13px 16px;
+      border-radius: 20px;
+      line-height: 1.55;
+      font-size: 0.94rem;
+      word-wrap: break-word;
+    }
+    .msg-row.user .msg-bubble {
+      background: linear-gradient(135deg, var(--pink-400), var(--pink-500));
+      color: #fff;
+      border-bottom-right-radius: 6px;
+      box-shadow: 0 5px 14px rgba(236, 64, 140, 0.22);
+    }
+    .msg-row.assistant .msg-bubble {
+      background: #fff;
+      border: 1.5px solid var(--pink-200);
+      color: var(--text-main);
+      border-bottom-left-radius: 6px;
+      box-shadow: 0 4px 12px rgba(236, 64, 140, 0.08);
+    }
+
+    .msg-bubble h1, .msg-bubble h2, .msg-bubble h3, .msg-bubble h4 {
+      margin: 10px 0 6px;
+      color: var(--berry);
+      line-height: 1.3;
+    }
+    .msg-bubble h3 { font-size: 1.04rem; }
+    .msg-bubble h4 { font-size: 0.96rem; }
+    .msg-bubble p { margin: 6px 0; }
+    .msg-bubble ul, .msg-bubble ol { margin: 6px 0; padding-left: 20px; }
+    .msg-bubble li { margin: 3px 0; }
+    .msg-bubble pre {
+      background: #fff5f9;
+      border: 1.5px solid var(--pink-200);
+      border-radius: 12px;
+      padding: 10px;
+      overflow-x: auto;
+      font-size: 0.84rem;
+      color: var(--berry);
+    }
+    .msg-bubble code {
+      background: var(--pink-50);
+      padding: 1px 5px;
+      border-radius: 6px;
+      font-size: 0.88em;
+      color: var(--pink-600);
+    }
+    .msg-bubble table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0;
+      font-size: 0.86rem;
+    }
+    .msg-bubble th, .msg-bubble td {
+      border: 1px solid var(--pink-200);
+      padding: 6px 9px;
+      text-align: left;
+    }
+    .msg-bubble th {
+      background: var(--pink-100);
+      color: var(--berry);
+    }
+    .msg-actions {
+      margin-top: 6px;
+      display: flex;
+      gap: 6px;
+    }
+
+    .chat-input-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .chat-input-row textarea {
+      min-height: 52px;
+      max-height: 140px;
+      resize: vertical;
+    }
+
+    /* Checklist & Auto-Rescheduler */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: #fff;
+      border: 2px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .stat-num {
+      font-size: 1.7rem;
+      font-weight: 900;
+      color: var(--pink-600);
+      line-height: 1.1;
+    }
+    .stat-label {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-soft);
+      margin-top: 4px;
+    }
+
+    .reschedule-hero {
+      background: linear-gradient(135deg, #fff0f6 0%, #ffe0ec 100%);
+      border: 2px dashed var(--pink-400);
+      border-radius: 20px;
+      padding: 16px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .task-item {
+      background: #fff;
+      border: 1.8px solid var(--pink-200);
+      border-radius: 16px;
+      padding: 13px 15px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .task-item.done {
+      opacity: 0.72;
+      background: #fdfcfd;
+      border-color: #d1fae5;
+    }
+    .task-item.missed {
+      border-color: #fda4af;
+      background: #fff5f6;
+    }
+    .task-title {
+      font-weight: 800;
+      font-size: 0.98rem;
+      color: var(--berry);
+    }
+    .task-item.done .task-title {
+      text-decoration: line-through;
+    }
+    .task-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 5px;
+      font-size: 0.78rem;
+      color: var(--text-soft);
+      font-weight: 700;
+    }
+
+    /* Flashcards & Practice */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .split-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .flashcard-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .flip-card {
+      perspective: 1000px;
+      cursor: pointer;
+    }
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      min-height: 150px;
+      transition: transform 0.55s;
+      transform-style: preserve-3d;
+    }
+    .flip-card.flipped .flip-card-inner {
+      transform: rotateY(180deg);
+    }
+    .flip-face {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 18px;
+      padding: 16px;
+      border: 2px solid var(--pink-200);
+      min-height: 150px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .flip-front {
+      background: linear-gradient(135deg, #ffffff 0%, #fff2f7 100%);
+    }
+    .flip-back {
+      position: absolute;
+      inset: 0;
+      transform: rotateY(180deg);
+      background: linear-gradient(135deg, #ffe5f0 0%, #ffd5e8 100%);
+      overflow-y: auto;
+    }
+
+    .mcq-card {
+      background: #fff;
+      border: 1.8px solid var(--pink-200);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .mcq-opt {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin-top: 7px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--pink-200);
+      background: var(--pink-50);
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      color: var(--text-main);
+    }
+    .mcq-opt.correct {
+      background: #d1fae5;
+      border-color: #10b981;
+      color: #065f46;
+    }
+    .mcq-opt.wrong {
+      background: #ffe4e6;
+      border-color: #f43f5e;
+      color: #9f1239;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .banner-notice {
+      background: #fff;
+      border: 2px solid var(--pink-300);
+      border-radius: 16px;
+      padding: 12px 15px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="floating-doodles" aria-hidden="true">
+    <span class="doodle">🐷</span>
+    <span class="doodle">💖</span>
+    <span class="doodle">🐱</span>
+    <span class="doodle">🩺</span>
+    <span class="doodle">🐾</span>
+  </div>
+
+  <div class="container">
+    <!-- Hero Header -->
+    <header class="hero-header">
+      <div class="brand-left">
+        <div class="mascot-pair" title="OinkyMD & PurrIntern">
+          <!-- Cute Piggy SVG -->
+          <svg width="44" height="44" viewBox="0 0 64 64" fill="none" aria-label="Cute Piggy">
+            <circle cx="16" cy="18" r="9" fill="#FF9EC7" stroke="#E04E8A" stroke-width="2.5"/>
+            <circle cx="48" cy="18" r="9" fill="#FF9EC7" stroke="#E04E8A" stroke-width="2.5"/>
+            <circle cx="32" cy="34" r="22" fill="#FFB6D5" stroke="#E04E8A" stroke-width="2.5"/>
+            <ellipse cx="32" cy="39" rx="10" ry="7" fill="#FF85B8" stroke="#E04E8A" stroke-width="2"/>
+            <circle cx="28.5" cy="39" r="2" fill="#881349"/>
+            <circle cx="35.5" cy="39" r="2" fill="#881349"/>
+            <circle cx="22" cy="29" r="2.8" fill="#432333"/>
+            <circle cx="42" cy="29" r="2.8" fill="#432333"/>
+            <circle cx="18" cy="36" r="3.5" fill="#FF70AC" opacity="0.55"/>
+            <circle cx="46" cy="36" r="3.5" fill="#FF70AC" opacity="0.55"/>
+          </svg>
+          <!-- Cute Kitty SVG -->
+          <svg width="42" height="42" viewBox="0 0 64 64" fill="none" aria-label="Cute Kitty">
+            <path d="M14 26 L12 10 L26 18 Z" fill="#FFE6F1" stroke="#E04E8A" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M50 26 L52 10 L38 18 Z" fill="#FFE6F1" stroke="#E04E8A" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="32" cy="35" r="20" fill="#FFF7FA" stroke="#E04E8A" stroke-width="2.5"/>
+            <circle cx="24" cy="32" r="2.6" fill="#432333"/>
+            <circle cx="40" cy="32" r="2.6" fill="#432333"/>
+            <polygon points="32,37 29,34 35,34" fill="#FF70AC"/>
+            <path d="M28 40 Q32 43 36 40" stroke="#881349" stroke-width="2" stroke-linecap="round" fill="none"/>
+            <path d="M12 34 L20 35 M12 39 L20 38 M52 34 L44 35 M52 39 L44 38" stroke="#E04E8A" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Shefali's Study Den 🐷💖🐱</h1>
+          <p class="brand-sub">3rd Year MBBS (RGUHS CBME / RS4) · BGS Global Institute of Medical Sciences, Bangalore</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <span id="healthGeminiPill" class="pill">✨ Checking AI...</span>
+        <span id="healthTgPill" class="pill">📱 Telegram Sync</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="chat">💬 1-on-1 Tutor Chat</button>
+      <button class="tab-btn" data-tab="tasks">✅ Checklist &amp; Auto-Rescheduler</button>
+      <button class="tab-btn" data-tab="flashcards">🃏 Flashcards &amp; Practice</button>
+      <button class="tab-btn" data-tab="settings">📚 My Schedule &amp; Books</button>
+    </nav>
+
+    <!-- TAB 1: 1-ON-1 TUTOR CHAT -->
+    <section id="tab-chat" class="tab-panel active">
+      <div class="card chat-layout">
+        <div class="chat-controls-bar">
+          <div class="mode-pills" id="modePills">
+            <button class="mode-pill active" data-mode="auto">✨ Auto / Full RGUHS</button>
+            <button class="mode-pill" data-mode="crisis">🚨 Crisis Mode</button>
+            <button class="mode-pill" data-mode="simplify">🧸 Simplify</button>
+            <button class="mode-pill" data-mode="clinical">🩺 Clinical (OPD/Ward)</button>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="chatSubject" style="width:auto; padding:7px 12px; font-size:0.84rem;">
+              <option value="">Subject: Auto</option>
+              <option value="FMT">FMT (Narayan Reddy / Biswas)</option>
+              <option value="PSM">PSM (Suryakantha / Park)</option>
+              <option value="ENT">ENT (Dhingra)</option>
+              <option value="Ophthalmology">Ophthalmology (Sanjeev Mittal)</option>
+              <option value="NEET PG">NEET PG / NEXT</option>
+            </select>
+            <button class="btn btn-soft btn-sm" id="refreshChatBtn" title="Sync Web + Telegram messages">🔄 Sync</button>
+          </div>
+        </div>
+
+        <div class="quick-prompts">
+          <button class="prompt-chip" data-prompt="Explain Hanging vs Ligature Strangulation as an RGUHS 10-marker (FMT)">🪢 Hanging vs Strangulation (FMT)</button>
+          <button class="prompt-chip" data-prompt="CSOM Tubotympanic vs Atticoantral with tuning fork tests (ENT)">👂 CSOM Types (ENT)</button>
+          <button class="prompt-chip" data-prompt="Primary Open Angle Glaucoma vs Angle Closure Glaucoma (Ophthalmology)">👁️ Glaucoma (Ophthal)</button>
+          <button class="prompt-chip" data-prompt="Screening test properties: Sensitivity, Specificity, PPV, NPV with 2x2 table (PSM)">📊 Screening &amp; 2x2 Table (PSM)</button>
+          <button class="prompt-chip" data-prompt="Help! Internals tomorrow, give me crisis high-yield summary of Organophosphorus Poisoning">🚨 Crisis: OP Poisoning</button>
+        </div>
+
+        <div class="chat-messages" id="chatMessages"></div>
+
+        <form id="chatForm" class="chat-input-row">
+          <textarea id="chatInput" placeholder="Ask OinkyMD anything, Shefali! e.g. 'Explain Otosclerosis 5-marker from Dhingra' or 'I have ENT OPD posting today, quiz me!' 🐷💖"></textarea>
+          <button type="submit" id="sendChatBtn" class="btn btn-primary" style="height:52px; min-width:120px;">Send 💖</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 2: CHECKLIST & AUTO-RESCHEDULER -->
+    <section id="tab-tasks" class="tab-panel">
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-num" id="statPending">0</div>
+          <div class="stat-label">📋 Pending Tasks</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statDone">0</div>
+          <div class="stat-label">💖 Completed</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statMissed">0</div>
+          <div class="stat-label">😿 Missed / Overdue</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statInternal">—</div>
+          <div class="stat-label">⏳ Days to Next Internal</div>
+        </div>
+      </div>
+
+      <div class="reschedule-hero">
+        <div>
+          <strong style="font-size:1.03rem; color:var(--berry);">🐷 Exhausted after postings or fell behind today?</strong>
+          <div style="font-size:0.87rem; color:var(--text-soft); margin-top:3px;">
+            OinkyMD will gently spread missed &amp; today's pending tasks evenly across upcoming days before your internal due dates!
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button class="btn btn-primary" id="missedTodayBtn">🐷 Missed Today → Auto-Reschedule</button>
+          <button class="btn btn-soft" id="rebalanceMissedBtn">⚖️ Rebalance Missed Only</button>
+        </div>
+      </div>
+
+      <div id="rescheduleBanner" class="banner-notice hidden"></div>
+
+      <div class="two-col">
+        <!-- Add Task Card -->
+        <div class="card">
+          <h3 class="card-title">➕ Add Study / Posting Task</h3>
+          <form id="taskForm" style="display:flex; flex-direction:column; gap:10px;">
+            <div>
+              <label>Task Title</label>
+              <input id="taskTitle" required placeholder="e.g. Dhingra Ch 15 - Meniere's Disease" />
+            </div>
+            <div class="form-grid">
+              <div>
+                <label>Subject</label>
+                <select id="taskSubject">
+                  <option value="FMT">FMT</option>
+                  <option value="PSM">PSM</option>
+                  <option value="ENT">ENT</option>
+                  <option value="Ophthalmology">Ophthalmology</option>
+                  <option value="NEET PG">NEET PG</option>
+                  <option value="Posting">Posting</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label>Type</label>
+                <select id="taskType">
+                  <option value="portion">Portion</option>
+                  <option value="internal">Internal Prep</option>
+                  <option value="posting">Posting / Logbook</option>
+                  <option value="neet_pg">NEET PG</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div>
+                <label>Scheduled Date</label>
+                <input type="date" id="taskScheduled" />
+              </div>
+              <div>
+                <label>Due / Internal Date</label>
+                <input type="date" id="taskDue" />
+              </div>
+            </div>
+            <div>
+              <label>Priority</label>
+              <select id="taskPriority">
+                <option value="high">High 🔥</option>
+                <option value="medium" selected>Medium 🌸</option>
+                <option value="low">Low 🐾</option>
+              </select>
+            </div>
+            <div>
+              <label>Notes / Textbook Ref</label>
+              <input id="taskNotes" placeholder="e.g. Narayan Reddy p. 210 / Ward logbook" />
+            </div>
+            <button type="submit" class="btn btn-primary">Add to Checklist 💖</button>
+          </form>
+        </div>
+
+        <!-- Task List Card -->
+        <div class="card">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <h3 class="card-title" style="margin:0;">📋 Shefali's Checklist</h3>
+            <div style="display:flex; gap:8px;">
+              <select id="filterTaskStatus" style="width:auto; padding:6px 10px; font-size:0.83rem;">
+                <option value="">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="missed">Missed</option>
+                <option value="done">Done</option>
+              </select>
+              <select id="filterTaskSubject" style="width:auto; padding:6px 10px; font-size:0.83rem;">
+                <option value="">All Subjects</option>
+                <option value="FMT">FMT</option>
+                <option value="PSM">PSM</option>
+                <option value="ENT">ENT</option>
+                <option value="Ophthalmology">Ophthalmology</option>
+                <option value="NEET PG">NEET PG</option>
+                <option value="Posting">Posting</option>
+              </select>
+            </div>
+          </div>
+          <div id="taskList" class="task-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: FLASHCARDS & PRACTICE -->
+    <section id="tab-flashcards" class="tab-panel">
+      <div class="split-grid">
+        <!-- Flashcards Column -->
+        <div class="card">
+          <h3 class="card-title">🃏 Cute Flip Flashcards</h3>
+          <form id="genCardForm" style="display:flex; flex-direction:column; gap:10px; padding-bottom:14px; border-bottom:1.5px dashed var(--pink-200);">
+            <div class="form-grid">
+              <div>
+                <label>Subject</label>
+                <select id="fcSubject">
+                  <option value="FMT">FMT</option>
+                  <option value="PSM">PSM</option>
+                  <option value="ENT">ENT</option>
+                  <option value="Ophthalmology">Ophthalmology</option>
+                  <option value="NEET PG">NEET PG</option>
+                </select>
+              </div>
+              <div>
+                <label>Count</label>
+                <select id="fcCount">
+                  <option value="3">3 Cards</option>
+                  <option value="4" selected>4 Cards</option>
+                  <option value="6">6 Cards</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label>Topic to Generate</label>
+              <input id="fcTopic" required placeholder="e.g. Organophosphorus Poisoning / Retinoblastoma / Biomedical Waste" />
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="submit" id="genCardBtn" class="btn btn-primary">✨ Generate AI Flashcards</button>
+              <button type="button" id="toggleCustomCardBtn" class="btn btn-soft">➕ Custom Card</button>
+            </div>
+          </form>
+
+          <!-- Optional Custom Card Drawer -->
+          <form id="customCardForm" class="hidden" style="margin-top:12px; padding:12px; background:var(--pink-50); border-radius:14px; display:flex; flex-direction:column; gap:8px;">
+            <input id="ccTopic" required placeholder="Topic (e.g. Autopsy)" />
+            <input id="ccFront" required placeholder="Front (Question / Viva prompt)" />
+            <textarea id="ccBack" required rows="2" placeholder="Back (Answer + Mnemonic)"></textarea>
+            <input id="ccRef" placeholder="Textbook Ref (e.g. Narayan Reddy)" />
+            <button type="submit" class="btn btn-primary btn-sm">Save Custom Flashcard 💖</button>
+          </form>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px;">
+            <span style="font-size:0.84rem; font-weight:800; color:var(--text-soft);">Click any card to flip! 🐱</span>
+            <select id="fcFilter" style="width:auto; padding:5px 10px; font-size:0.82rem;">
+              <option value="all">All Subjects</option>
+              <option value="FMT">FMT</option>
+              <option value="PSM">PSM</option>
+              <option value="ENT">ENT</option>
+              <option value="Ophthalmology">Ophthalmology</option>
+              <option value="NEET PG">NEET PG</option>
+            </select>
+          </div>
+          <div id="flashcardGrid" class="flashcard-grid"></div>
+        </div>
+
+        <!-- Practice Questions Column -->
+        <div class="card">
+          <h3 class="card-title">📝 RGUHS Uni-Pattern &amp; NEET PG Practice</h3>
+          <form id="practiceForm" style="display:flex; flex-direction:column; gap:10px; padding-bottom:14px; border-bottom:1.5px dashed var(--pink-200);">
+            <div class="form-grid">
+              <div>
+                <label>Subject</label>
+                <select id="prSubject">
+                  <option value="FMT">FMT</option>
+                  <option value="PSM">PSM</option>
+                  <option value="ENT">ENT</option>
+                  <option value="Ophthalmology">Ophthalmology</option>
+                </select>
+              </div>
+              <div>
+                <label>Question Format</label>
+                <select id="prType">
+                  <option value="mixed">Mixed (RGUHS + NEET PG)</option>
+                  <option value="uni">RGUHS 10M / 5M / 3M</option>
+                  <option value="neet_pg">NEET PG Clinical MCQs</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label>Topic</label>
+              <input id="prTopic" required placeholder="e.g. Drowning / Cholera / Epistaxis / Diabetic Retinopathy" />
+            </div>
+            <button type="submit" id="genPracticeBtn" class="btn btn-primary">🎯 Generate Practice Set</button>
+          </form>
+
+          <div id="practiceOutput" style="margin-top:14px;">
+            <p style="color:var(--text-soft); font-size:0.9rem;">
+              Pick a subject &amp; topic above to test yourself with RGUHS 10/5/3-mark examiner rubrics and NEET PG clinical vignette MCQs! 🐷💖
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MY SCHEDULE & BOOKS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <h3 class="card-title">📚 Shefali's BGS Global Schedule &amp; Core Textbooks</h3>
+        <form id="settingsForm" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="form-grid">
+            <div>
+              <label>College</label>
+              <input id="setCollege" />
+            </div>
+            <div>
+              <label>College &amp; Posting Timings</label>
+              <input id="setTimings" />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div>
+              <label>Current Clinical Posting</label>
+              <input id="setPosting" />
+            </div>
+            <div>
+              <label>Next Internal Exam Date</label>
+              <input type="date" id="setInternalDate" />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div>
+              <label>Daily Study Target (Hours outside college)</label>
+              <input type="number" step="0.5" min="1" max="14" id="setGoalHours" />
+            </div>
+            <div>
+              <label>Personal Study Strategy Note</label>
+              <input id="setNotes" />
+            </div>
+          </div>
+
+          <h4 style="margin:6px 0 0; color:var(--berry);">📖 Authoritative RGUHS Textbooks (Used by OinkyMD)</h4>
+          <div class="form-grid">
+            <div>
+              <label>FMT (Forensic Medicine &amp; Toxicology)</label>
+              <input id="tbFmt" />
+            </div>
+            <div>
+              <label>PSM (Community Medicine)</label>
+              <input id="tbPsm" />
+            </div>
+            <div>
+              <label>ENT (Otorhinolaryngology)</label>
+              <input id="tbEnt" />
+            </div>
+            <div>
+              <label>Ophthalmology</label>
+              <input id="tbOph" />
+            </div>
+          </div>
+
+          <div>
+            <label>Clinical Posting Rotations (Department | Timings | Focus Notes — one per line)</label>
+            <textarea id="setPostingsText" rows="4"></textarea>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button type="submit" class="btn btn-primary">💾 Save My Schedule &amp; Books</button>
+            <span id="settingsSavedMsg" style="font-size:0.88rem; font-weight:800; color:#047857;"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // --- Utilities ---
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderMarkdown(raw) {
+      let text = escapeHtml(raw || '');
+      // Fenced code / flowchart blocks
+      const codeBlocks = [];
+      text = text.replace(/```(?:\w+)?\n([\s\S]*?)```/g, (_, code) => {
+        const idx = codeBlocks.length;
+        codeBlocks.push(`<pre>${code}</pre>`);
+        return `@@CODEBLOCK_${idx}@@`;
+      });
+
+      const lines = text.split('\n');
+      const out = [];
+      let inUl = false;
+      let inOl = false;
+      let tableRows = [];
+
+      const flushLists = () => {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        if (inOl) { out.push('</ol>'); inOl = false; }
+      };
+
+      const flushTable = () => {
+        if (!tableRows.length) return;
+        let html = '<table>';
+        tableRows.forEach((row, rIdx) => {
+          if (rIdx === 1 && row.every(c => /^:?-{2,}:?$/.test(c.trim()))) return;
+          const tag = rIdx === 0 ? 'th' : 'td';
+          html += '<tr>' + row.map(c => `<${tag}>${inlineFmt(c.trim())}</${tag}>`).join('') + '</tr>';
+        });
+        html += '</table>';
+        out.push(html);
+        tableRows = [];
+      };
+
+      function inlineFmt(s) {
+        return s
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      }
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+          flushLists();
+          const cells = trimmed.slice(1, -1).split('|');
+          tableRows.push(cells);
+          continue;
+        } else {
+          flushTable();
+        }
+
+        if (/^#{1,4}\s+/.test(trimmed)) {
+          flushLists();
+          const level = trimmed.match(/^#+/)[0].length;
+          const hTag = level <= 2 ? 'h3' : 'h4';
+          out.push(`<${hTag}>${inlineFmt(trimmed.replace(/^#+\s+/, ''))}</${hTag}>`);
+        } else if (/^[-*]\s+/.test(trimmed)) {
+          if (inOl) { out.push('</ol>'); inOl = false; }
+          if (!inUl) { out.push('<ul>'); inUl = true; }
+          out.push(`<li>${inlineFmt(trimmed.replace(/^[-*]\s+/, ''))}</li>`);
+        } else if (/^\d+\.\s+/.test(trimmed)) {
+          if (inUl) { out.push('</ul>'); inUl = false; }
+          if (!inOl) { out.push('<ol>'); inOl = true; }
+          out.push(`<li>${inlineFmt(trimmed.replace(/^\d+\.\s+/, ''))}</li>`);
+        } else if (trimmed === '') {
+          flushLists();
+        } else {
+          flushLists();
+          out.push(`<p>${inlineFmt(trimmed)}</p>`);
+        }
+      }
+      flushLists();
+      flushTable();
+
+      let html = out.join('');
+      codeBlocks.forEach((block, i) => {
+        html = html.replace(`@@CODEBLOCK_${i}@@`, block);
+      });
+      return html;
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options,
+      });
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(msg || `HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+
+    // --- Tab Navigation ---
+    $$('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $$('.tab-btn').forEach((b) => b.classList.remove('active'));
+        $$('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        $(`#tab-${btn.dataset.tab}`).classList.add('active');
+      });
+    });
+
+    // --- Health Status ---
+    async function loadHealth() {
+      try {
+        const h = await api('/health');
+        const gPill = $('#healthGeminiPill');
+        const tPill = $('#healthTgPill');
+        if (h.gemini_configured) {
+          gPill.textContent = `✨ Gemini AI Ready (${h.model})`;
+          gPill.className = 'pill ok';
+        } else {
+          gPill.textContent = '⚠️ Set GEMINI_API_KEY in .env';
+          gPill.className = 'pill warn';
+        }
+        if (h.telegram_configured) {
+          tPill.textContent = '📱 Telegram Bot Synced';
+          tPill.className = 'pill ok';
+        } else {
+          tPill.textContent = '📱 Telegram (Token Pending)';
+          tPill.className = 'pill';
+        }
+      } catch {
+        $('#healthGeminiPill').textContent = '⚠️ Backend Offline';
+      }
+    }
+
+    // --- TAB 1: Chat ---
+    let selectedMode = 'auto';
+    let lastMessageCount = 0;
+
+    $$('#modePills .mode-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        $$('#modePills .mode-pill').forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        selectedMode = pill.dataset.mode;
+      });
+    });
+
+    $$('.prompt-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        $('#chatInput').value = chip.dataset.prompt;
+        $('#chatInput').focus();
+      });
+    });
+
+    function renderMessages(messages, forceScroll = false) {
+      const box = $('#chatMessages');
+      const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      box.innerHTML = '';
+
+      messages.forEach((m) => {
+        const row = document.createElement('div');
+        row.className = `msg-row ${m.role}`;
+
+        const sourceBadge =
+          m.source === 'telegram'
+            ? '<span class="badge tg">📱 Telegram</span>'
+            : '<span class="badge">💻 Web</span>';
+
+        const modeBadge =
+          m.mode && m.mode !== 'normal'
+            ? `<span class="badge ${escapeHtml(m.mode)}">${escapeHtml(m.mode.toUpperCase())}</span>`
+            : '';
+
+        const who = m.role === 'user' ? 'Shefali 🐱' : 'OinkyMD 🐷💖';
+        const timeStr = (m.created_at || '').slice(11, 16);
+
+        const bubbleHtml =
+          m.role === 'user'
+            ? `<p>${escapeHtml(m.content).replace(/\n/g, '<br>')}</p>`
+            : renderMarkdown(m.content);
+
+        row.innerHTML = `
+          <div class="msg-meta">${who} ${sourceBadge} ${modeBadge} <span>${escapeHtml(timeStr)}</span></div>
+          <div class="msg-bubble">${bubbleHtml}</div>
+        `;
+
+        if (m.role === 'assistant') {
+          const actions = document.createElement('div');
+          actions.className = 'msg-actions';
+
+          const copyBtn = document.createElement('button');
+          copyBtn.className = 'btn btn-soft btn-sm';
+          copyBtn.textContent = '📋 Copy';
+          copyBtn.onclick = () => {
+            navigator.clipboard.writeText(m.content);
+            copyBtn.textContent = '✅ Copied!';
+            setTimeout(() => (copyBtn.textContent = '📋 Copy'), 1400);
+          };
+
+          const saveFcBtn = document.createElement('button');
+          saveFcBtn.className = 'btn btn-soft btn-sm';
+          saveFcBtn.textContent = '🃏 Save Note Card';
+          saveFcBtn.onclick = async () => {
+            const subj = m.subject || $('#chatSubject').value || 'Other';
+            const snippet = m.content.slice(0, 480);
+            await api('/api/flashcards', {
+              method: 'POST',
+              body: JSON.stringify({
+                subject: subj,
+                topic: 'Tutor Note',
+                front: `Review Key Points (${subj}) — Saved from OinkyMD`,
+                back: snippet,
+                textbook_ref: 'RGUHS Tutor Chat',
+              }),
+            });
+            saveFcBtn.textContent = '💖 Saved!';
+            loadFlashcards();
+          };
+
+          actions.appendChild(copyBtn);
+          actions.appendChild(saveFcBtn);
+          row.appendChild(actions);
+        }
+
+        box.appendChild(row);
+      });
+
+      if (forceScroll || wasAtBottom || messages.length !== lastMessageCount) {
+        box.scrollTop = box.scrollHeight;
+      }
+      lastMessageCount = messages.length;
+    }
+
+    async function loadChatHistory(forceScroll = false) {
+      try {
+        const data = await api('/api/chat/history?limit=120');
+        renderMessages(data.messages || [], forceScroll);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    $('#refreshChatBtn').addEventListener('click', () => loadChatHistory(true));
+
+    $('#chatInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        $('#chatForm').requestSubmit();
+      }
+    });
+
+    $('#chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const btn = $('#sendChatBtn');
+      btn.disabled = true;
+      btn.textContent = 'Thinking 🐷...';
+      input.value = '';
+
+      try {
+        await api('/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({
+            message: text,
+            mode: selectedMode,
+            source: 'web',
+            subject: $('#chatSubject').value,
+          }),
+        });
+        await loadChatHistory(true);
+      } catch (err) {
+        alert('Chat error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send 💖';
+      }
+    });
+
+    // Poll chat history periodically so Telegram messages appear live
+    setInterval(() => {
+      if ($('#tab-chat').classList.contains('active')) {
+        loadChatHistory(false);
+      }
+    }, 8000);
+
+    // --- TAB 2: Checklist & Auto-Rescheduler ---
+    let allTasks = [];
+    let settingsCache = null;
+
+    function updateTaskStats() {
+      const pending = allTasks.filter((t) => t.status === 'pending').length;
+      const done = allTasks.filter((t) => t.status === 'done').length;
+      const missed = allTasks.filter((t) => t.status === 'missed').length;
+      $('#statPending').textContent = pending;
+      $('#statDone').textContent = done;
+      $('#statMissed').textContent = missed;
+
+      const nextInt = settingsCache?.next_internal_date;
+      if (nextInt) {
+        const diff = Math.ceil((new Date(nextInt) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+        $('#statInternal').textContent = diff >= 0 ? `${diff}d` : 'Today!';
+      } else {
+        $('#statInternal').textContent = '—';
+      }
+    }
+
+    function renderTasks() {
+      const list = $('#taskList');
+      const fStatus = $('#filterTaskStatus').value;
+      const fSubj = $('#filterTaskSubject').value;
+
+      const filtered = allTasks.filter((t) => {
+        if (fStatus && t.status !== fStatus) return false;
+        if (fSubj && t.subject !== fSubj) return false;
+        return true;
+      });
+
+      if (!filtered.length) {
+        list.innerHTML = '<p style="color:var(--text-soft); font-size:0.9rem;">No tasks in this view! Add a portion or posting above 🐷💖</p>';
+        return;
+      }
+
+      list.innerHTML = '';
+      filtered.forEach((t) => {
+        const el = document.createElement('div');
+        el.className = `task-item ${t.status}`;
+
+        const reschedTag =
+          t.rescheduled_count > 0
+            ? `<span class="badge">🔄 Rescheduled ${t.rescheduled_count}x</span>`
+            : '';
+
+        const prioIcon = t.priority === 'high' ? '🔥' : t.priority === 'medium' ? '🌸' : '🐾';
+
+        el.innerHTML = `
+          <div style="flex:1; min-width:220px;">
+            <div class="task-title">${prioIcon} ${escapeHtml(t.title)}</div>
+            <div class="task-meta">
+              <span class="badge">${escapeHtml(t.subject)}</span>
+              <span class="badge">${escapeHtml(t.task_type)}</span>
+              <span>📅 Scheduled: <strong>${escapeHtml(t.scheduled_date)}</strong></span>
+              ${t.due_date ? `<span>🎯 Due: <strong>${escapeHtml(t.due_date)}</strong></span>` : ''}
+              ${reschedTag}
+            </div>
+            ${t.notes ? `<div style="font-size:0.8rem; color:var(--text-soft); margin-top:4px;">📝 ${escapeHtml(t.notes)}</div>` : ''}
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${
+              t.status !== 'done'
+                ? `<button class="btn btn-mint btn-sm" data-act="done">✅ Done</button>`
+                : `<button class="btn btn-soft btn-sm" data-act="pending">↩️ Reopen</button>`
+            }
+            ${
+              t.status === 'pending'
+                ? `<button class="btn btn-amber btn-sm" data-act="missed">😿 Missed</button>`
+                : ''
+            }
+            <button class="btn btn-danger btn-sm" data-act="delete">🗑️</button>
+          </div>
+        `;
+
+        el.querySelectorAll('button[data-act]').forEach((btn) => {
+          btn.onclick = async () => {
+            const act = btn.dataset.act;
+            if (act === 'delete') {
+              await api(`/api/tasks/${t.id}`, { method: 'DELETE' });
+            } else {
+              await api(`/api/tasks/${t.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: act }),
+              });
+            }
+            await loadTasks();
+          };
+        });
+
+        list.appendChild(el);
+      });
+    }
+
+    async function loadTasks() {
+      try {
+        const data = await api('/api/tasks');
+        allTasks = data.tasks || [];
+        updateTaskStats();
+        renderTasks();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    $('#filterTaskStatus').addEventListener('change', renderTasks);
+    $('#filterTaskSubject').addEventListener('change', renderTasks);
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    $('#taskScheduled').value = todayStr;
+
+    $('#taskForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await api('/api/tasks', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: $('#taskTitle').value.trim(),
+          subject: $('#taskSubject').value,
+          task_type: $('#taskType').value,
+          scheduled_date: $('#taskScheduled').value || todayStr,
+          due_date: $('#taskDue').value || null,
+          priority: $('#taskPriority').value,
+          notes: $('#taskNotes').value.trim(),
+        }),
+      });
+      $('#taskTitle').value = '';
+      $('#taskNotes').value = '';
+      await loadTasks();
+    });
+
+    async function triggerReschedule(markTodayMissed) {
+      const res = await api('/api/tasks/reschedule', {
+        method: 'POST',
+        body: JSON.stringify({ mark_today_missed: markTodayMissed, include_overdue: true, default_spread_days: 5 }),
+      });
+      const banner = $('#rescheduleBanner');
+      banner.classList.remove('hidden');
+      if (res.rescheduled_count === 0) {
+        banner.innerHTML = `<strong>${escapeHtml(res.message)}</strong>`;
+      } else {
+        const items = res.plan
+          .map(
+            (p) =>
+              `<li><strong>[${escapeHtml(p.subject)}]</strong> ${escapeHtml(p.title)}: <code>${escapeHtml(p.old_date)}</code> → <strong>${escapeHtml(p.new_date)}</strong></li>`
+          )
+          .join('');
+        banner.innerHTML = `
+          <div><strong>🐷💖 ${escapeHtml(res.message)}</strong></div>
+          <ul style="margin:6px 0 0; padding-left:20px;">${items}</ul>
+        `;
+      }
+      allTasks = res.tasks || [];
+      updateTaskStats();
+      renderTasks();
+    }
+
+    $('#missedTodayBtn').addEventListener('click', () => triggerReschedule(true));
+    $('#rebalanceMissedBtn').addEventListener('click', () => triggerReschedule(false));
+
+    // --- TAB 3: Flashcards & Practice ---
+    let allFlashcards = [];
+
+    function renderFlashcards() {
+      const grid = $('#flashcardGrid');
+      const subj = $('#fcFilter').value;
+      const cards = subj === 'all' ? allFlashcards : allFlashcards.filter((c) => c.subject === subj);
+
+      if (!cards.length) {
+        grid.innerHTML = '<p style="color:var(--text-soft); font-size:0.9rem;">No flashcards yet for this filter! Generate some above 🃏💖</p>';
+        return;
+      }
+
+      grid.innerHTML = '';
+      cards.forEach((c) => {
+        const card = document.createElement('div');
+        card.className = 'flip-card';
+        const masteryBadge =
+          c.mastery === 2 ? '💖 Mastered' : c.mastery === 1 ? '🐱 Reviewing' : '✨ New';
+
+        card.innerHTML = `
+          <div class="flip-card-inner">
+            <div class="flip-face flip-front">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="badge">${escapeHtml(c.subject)} · ${escapeHtml(c.topic)}</span>
+                <span class="badge">${masteryBadge}</span>
+              </div>
+              <div style="font-weight:800; font-size:0.98rem; color:var(--berry); margin:10px 0;">
+                ${escapeHtml(c.front)}
+              </div>
+              <div style="font-size:0.76rem; color:var(--text-soft); font-weight:700;">Tap to reveal answer 🐷</div>
+            </div>
+            <div class="flip-face flip-back">
+              <div style="font-size:0.9rem; line-height:1.45; white-space:pre-line; color:var(--text-main);">
+                ${escapeHtml(c.back)}
+              </div>
+              <div style="margin-top:8px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px;">
+                <span style="font-size:0.74rem; font-weight:800; color:var(--pink-600);">📚 ${escapeHtml(c.textbook_ref || 'RGUHS')}</span>
+                <div style="display:flex; gap:5px;">
+                  <button class="btn btn-mint btn-sm" data-m="2">💖 Got it</button>
+                  <button class="btn btn-amber btn-sm" data-m="1">🐱 Review</button>
+                  <button class="btn btn-danger btn-sm" data-del="1">🗑️</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          card.classList.toggle('flipped');
+        });
+
+        card.querySelectorAll('button[data-m]').forEach((btn) => {
+          btn.onclick = async (e) => {
+            e.stopPropagation();
+            await api(`/api/flashcards/${c.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ mastery: Number(btn.dataset.m) }),
+            });
+            loadFlashcards();
+          };
+        });
+
+        card.querySelector('button[data-del]').onclick = async (e) => {
+          e.stopPropagation();
+          await api(`/api/flashcards/${c.id}`, { method: 'DELETE' });
+          loadFlashcards();
+        };
+
+        grid.appendChild(card);
+      });
+    }
+
+    async function loadFlashcards() {
+      const data = await api('/api/flashcards');
+      allFlashcards = data.flashcards || [];
+      renderFlashcards();
+    }
+
+    $('#fcFilter').addEventListener('change', renderFlashcards);
+    $('#toggleCustomCardBtn').addEventListener('click', () => {
+      $('#customCardForm').classList.toggle('hidden');
+    });
+
+    $('#customCardForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await api('/api/flashcards', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: $('#fcSubject').value,
+          topic: $('#ccTopic').value.trim(),
+          front: $('#ccFront').value.trim(),
+          back: $('#ccBack').value.trim(),
+          textbook_ref: $('#ccRef').value.trim(),
+        }),
+      });
+      $('#customCardForm').reset();
+      $('#customCardForm').classList.add('hidden');
+      loadFlashcards();
+    });
+
+    $('#genCardForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#genCardBtn');
+      btn.disabled = true;
+      btn.textContent = 'Generating 🐷...';
+      try {
+        await api('/api/flashcards/generate', {
+          method: 'POST',
+          body: JSON.stringify({
+            subject: $('#fcSubject').value,
+            topic: $('#fcTopic').value.trim(),
+            count: Number($('#fcCount').value),
+          }),
+        });
+        $('#fcTopic').value = '';
+        await loadFlashcards();
+      } catch (err) {
+        alert('Error generating flashcards: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Generate AI Flashcards';
+      }
+    });
+
+    $('#practiceForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#genPracticeBtn');
+      const out = $('#practiceOutput');
+      btn.disabled = true;
+      btn.textContent = 'Preparing Quiz 🐱...';
+      out.innerHTML = '<p style="color:var(--text-soft);">OinkyMD is crafting your RGUHS &amp; NEET PG questions... 🐷💖</p>';
+
+      try {
+        const data = await api('/api/practice', {
+          method: 'POST',
+          body: JSON.stringify({
+            subject: $('#prSubject').value,
+            topic: $('#prTopic').value.trim(),
+            qtype: $('#prType').value,
+          }),
+        });
+
+        out.innerHTML = '';
+
+        if (data.uni_questions?.length) {
+          const h = document.createElement('h4');
+          h.style.color = 'var(--berry)';
+          h.textContent = '🎓 RGUHS University Pattern Questions';
+          out.appendChild(h);
+
+          data.uni_questions.forEach((q) => {
+            const box = document.createElement('div');
+            box.className = 'mcq-card';
+            const pts = (q.key_points || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
+            box.innerHTML = `
+              <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                <span class="badge">${escapeHtml(q.type || 'Essay')} · ${escapeHtml(q.marks)} Marks</span>
+                <span style="font-size:0.75rem; color:var(--pink-600); font-weight:800;">📚 ${escapeHtml(q.textbook_ref || '')}</span>
+              </div>
+              <div style="font-weight:800; color:var(--text-main);">${escapeHtml(q.question)}</div>
+              <details style="margin-top:8px;">
+                <summary style="cursor:pointer; font-weight:800; font-size:0.84rem; color:var(--pink-600);">Show Examiner Key Points 💖</summary>
+                <ul style="margin:6px 0 0; padding-left:18px; font-size:0.86rem;">${pts}</ul>
+              </details>
+            `;
+            out.appendChild(box);
+          });
+        }
+
+        if (data.mcqs?.length) {
+          const h2 = document.createElement('h4');
+          h2.style.color = 'var(--berry)';
+          h2.textContent = '⚡ NEET PG / NEXT Clinical MCQs';
+          out.appendChild(h2);
+
+          data.mcqs.forEach((m, idx) => {
+            const box = document.createElement('div');
+            box.className = 'mcq-card';
+            box.innerHTML = `
+              <div style="font-weight:800; margin-bottom:8px;">Q${idx + 1}. ${escapeHtml(m.question)}</div>
+              <div class="mcq-opts"></div>
+              <div class="mcq-exp hidden" style="margin-top:9px; padding:9px 11px; background:var(--pink-50); border-radius:10px; font-size:0.85rem;">
+                <strong>Explanation:</strong> ${escapeHtml(m.explanation || '')}
+                <div style="margin-top:4px; font-weight:800; color:var(--pink-600);">📚 ${escapeHtml(m.textbook_ref || '')}</div>
+              </div>
+            `;
+            const optsEl = box.querySelector('.mcq-opts');
+            const expEl = box.querySelector('.mcq-exp');
+            (m.options || []).forEach((opt, optIdx) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'mcq-opt';
+              b.textContent = `${String.fromCharCode(65 + optIdx)}. ${opt}`;
+              b.onclick = () => {
+                optsEl.querySelectorAll('button').forEach((ob, i) => {
+                  ob.disabled = true;
+                  if (i === m.correct_index) ob.classList.add('correct');
+                  else if (i === optIdx) ob.classList.add('wrong');
+                });
+                expEl.classList.remove('hidden');
+              };
+              optsEl.appendChild(b);
+            });
+            out.appendChild(box);
+          });
+        }
+      } catch (err) {
+        out.innerHTML = `<p style="color:#be123c;">Error: ${escapeHtml(err.message)}</p>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🎯 Generate Practice Set';
+      }
+    });
+
+    // --- TAB 4: Settings & Schedule ---
+    async function loadSettings() {
+      const data = await api('/api/settings');
+      const s = data.settings;
+      settingsCache = s;
+      $('#setCollege').value = s.college || '';
+      $('#setTimings').value = s.college_timings || '';
+      $('#setPosting').value = s.current_posting || '';
+      $('#setInternalDate').value = s.next_internal_date || '';
+      $('#setGoalHours').value = s.daily_study_goal_hours || 3.5;
+      $('#setNotes').value = s.notes || '';
+      $('#tbFmt').value = s.textbooks?.FMT || '';
+      $('#tbPsm').value = s.textbooks?.PSM || '';
+      $('#tbEnt').value = s.textbooks?.ENT || '';
+      $('#tbOph').value = s.textbooks?.Ophthalmology || '';
+      $('#setPostingsText').value = (s.postings_schedule || [])
+        .map((p) => `${p.department} | ${p.timings} | ${p.notes || ''}`)
+        .join('\n');
+      updateTaskStats();
+    }
+
+    $('#settingsForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const postings = $('#setPostingsText')
+        .value.split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [department = '', timings = '', notes = ''] = line.split('|').map((x) => x.trim());
+          return { department, timings, notes };
+        });
+
+      await api('/api/settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          college: $('#setCollege').value.trim(),
+          college_timings: $('#setTimings').value.trim(),
+          current_posting: $('#setPosting').value.trim(),
+          next_internal_date: $('#setInternalDate').value,
+          daily_study_goal_hours: Number($('#setGoalHours').value || 3.5),
+          notes: $('#setNotes').value.trim(),
+          textbooks: {
+            FMT: $('#tbFmt').value.trim(),
+            PSM: $('#tbPsm').value.trim(),
+            ENT: $('#tbEnt').value.trim(),
+            Ophthalmology: $('#tbOph').value.trim(),
+          },
+          postings_schedule: postings,
+        }),
+      });
+      $('#settingsSavedMsg').textContent = '💖 Saved! OinkyMD updated your study context.';
+      setTimeout(() => ($('#settingsSavedMsg').textContent = ''), 3000);
+      await loadSettings();
+    });
+
+    // --- Initial Boot ---
+    (async function init() {
+      await loadHealth();
+      await Promise.all([loadSettings(), loadChatHistory(true), loadTasks(), loadFlashcards()]);
+    })();
+  </script>
+</body>
+</html>
