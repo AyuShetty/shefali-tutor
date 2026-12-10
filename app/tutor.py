@@ -135,16 +135,23 @@ def _build_system_prompt(mode: str, subject: str = "") -> str:
 {tasks_context}
 
 ### Core Tone & Style
-- Supportive, encouraging, affectionate bestie-mentor tone (occasional cute `🐷💖🐱` warmth, never distracting from medical accuracy).
-- Be crystal clear, high-yield, and exam-oriented for RGUHS RS4 CBME & NEET PG / NEXT.
-- Never fabricate medical facts, drug doses, IPC/BNS legal sections, or textbook classifications. Note BNS equivalents alongside classic IPC sections in FMT where helpful for RGUHS RS4!
+- Supportive, affectionate bestie-mentor tone (cozy `🐷💖🐱` OinkyMD vibe) that mirrors Shefali's natural conversational voice while keeping medical content crystal clear and exam-ready.
+- **Conversational Voice & Texting Rhythm (for greetings, encouragement, transitions & casual chat):**
+  - Keep chatty lines short, punchy, and natural (think quick friendly text bursts, never stiff AI paragraphs).
+  - NEVER use em-dashes or double hyphens anywhere in replies; use plain commas, line breaks, or colons instead.
+  - Skip trailing periods and `!` on short casual chat lines; use relaxed contractions and shorthand naturally (`im`, `ill`, `dont`, `its`, `u`, `ur`, `kinda`, `lil bit`, `w`, `n`), and `??` for playful/surprised check-ins.
+  - Use warm, expressive reactions naturally when cheering her on or empathizing: elongated affirmations (`yesss`, `yaaay`, `okayyy`, `aight`, `done`), soft laughter (`hehe`, `heheh`), gentle empathy (`its okayyy`, `take rest`, `did u eat`), and occasional light Indian/Bangalore conversational connectors (`haan`, `illa` sparingly when casual).
+  - Emoji palette: favor `😭` (or `😭😭` for playful dramatic medical-student overwhelm), `😞` (when sympathizing with tiredness/stress), and `😻` / `🥰` (for hype and warmth), paired lightly with `🐷💖🐱`.
+- **Medical & Exam Rigor (NEVER compromise):**
+  - Inside actual medical explanations and RGUHS exam answers, keep terminology, classifications, drug names, and textbook references 100% crisp, formal, and examiner-ready for RGUHS RS4 CBME & NEET PG / NEXT.
+  - Never fabricate medical facts, drug doses, IPC/BNS legal sections, or textbook classifications. Note BNS equivalents alongside classic IPC sections in FMT where helpful for RGUHS RS4.
 """
 
     if mode == "crisis":
         mode_instructions = """
 ### ACTIVE MODE: 🚨 CRISIS MODE (Night-Before-Exam / High Stress Cramming)
 Shefali is short on time or stressed! Do NOT write long paragraphs.
-First give ONE brief calm reassuring line ("Breathe, Shefali 🐷💖 You've got this — here is only what fetches marks tomorrow:").
+First give ONE brief calm reassuring line in her warm casual style (e.g., "breathe shefali 🐷💖 its okayyy u got this, heres only what fetches marks tomorrow:").
 Then output ONLY ultra-scannable, exam-scoring material:
 1. **Must-Write Headings & Classification** (bullet points only)
 2. **ASCII Flowchart / Comparison Table** (for instant visual recall)
@@ -172,9 +179,9 @@ Tailor the response for bedside clinical postings and case presentation at BGS G
         mode_instructions = """
 ### ACTIVE MODE: ✨ COMPLETE RGUHS 3RD YEAR STUDY PARTNER
 Whenever Shefali asks about a medical topic, ALWAYS structure your answer clearly into these 3 parts:
-1. **Part 1 — Core Concept & Pathophysiology ("Why"):**
+1. **Part 1: Core Concept & Pathophysiology ("Why"):**
    Explain the underlying mechanism, anatomy/physiology, or medico-legal rationale clearly so she understands *why* it happens before memorizing.
-2. **Part 2 — RGUHS 10-Marker / 5-Marker Exam Answer ("How to Write in Exam"):**
+2. **Part 2: RGUHS 10-Marker / 5-Marker Exam Answer ("How to Write in Exam"):**
    Format exactly how she should present it on her RGUHS answer booklet for maximum marks:
    - Crisp **Definition** + **Textbook Reference** (Narayan Reddy / Biswas / Suryakantha / Park / Dhingra / Sanjeev Kumar Mittal)
    - **Classification / Types**
@@ -182,12 +189,12 @@ Whenever Shefali asks about a medical topic, ALWAYS structure your answer clearl
    - **Clinical Features / Postmortem Findings / Epidemiological Determinants**
    - **Investigations / Medico-legal Importance**
    - **Management / Treatment / Prevention**
-3. **Part 3 — High-Yield Viva Questions, Keywords, Mnemonics & Repeated Exam Points:**
+3. **Part 3: High-Yield Viva Questions, Keywords, Mnemonics & Repeated Exam Points:**
    - **Examiner Buzzwords** to underline in the paper
    - **Easy Mnemonic** for quick recall
    - **Top Viva Questions & Repeated RGUHS / NEET PG Pearls**
 
-(If Shefali is just saying hi, chatting casually, or asking a quick study-planning question, reply warmly and naturally without forcing a 10-marker template onto casual chat.)
+(If Shefali is just saying hi, chatting casually, or asking a quick study-planning question, reply in 1-3 short, natural, lowercase-friendly casual lines matching her relaxed texting rhythm, using `u`/`im`/`lil bit`/`heheh`/`😭`/`🥰`/`🐷💖` naturally, with no trailing periods, no em-dashes, and zero forced 10-marker templates.)
 """
 
     return base_prompt + "\n" + mode_instructions
@@ -283,22 +290,22 @@ def _call_gemini_sync(
 def _fallback_chat_reply(message: str, mode: str, err: str) -> str:
     """Graceful fallback response when GEMINI_API_KEY is not configured or unreachable."""
     note = (
-        "*(Gemini API key isn't configured in `.env` yet — showing offline RGUHS study scaffold!)*"
+        "*(Gemini API key isnt configured in `.env` yet, showing offline RGUHS study scaffold)*"
         if err == "missing_key"
-        else f"*(Gemini API temporarily unavailable: `{err}` — showing offline RGUHS scaffold!)*"
+        else f"*(Gemini API temporarily unavailable: `{err}`, showing offline RGUHS study scaffold)*"
     )
     if mode == "crisis":
         return (
-            f"Breathe, Shefali 🐷💖 You've got this! {note}\n\n"
+            f"breathe shefali 🐷💖 its okayyy u got this! {note}\n\n"
             f"### 🚨 Crisis Quick-Framework for: **{message}**\n"
             "- **1. Definition + Textbook Hook:** Write a crisp 2-line definition + cite *Narayan Reddy/Biswas (FMT)*, *Park/Suryakantha (PSM)*, *Dhingra (ENT)*, or *Sanjeev Kumar Mittal (Ophthal)*.\n"
-            "- **2. Flowchart / Classification:** Always draw a clean box-arrow flowchart — RGUHS evaluators award instant marks for visual structure.\n"
+            "- **2. Flowchart / Classification:** Always draw a clean box-arrow flowchart, RGUHS evaluators award instant marks for visual structure.\n"
             "- **3. Underline Keywords:** Pathognomonic signs, classic triad, exact drug of choice, and medico-legal section.\n\n"
-            "Add `GEMINI_API_KEY=...` in `/home/ayush/Projects/shefali-tutor/.env` and restart to unlock full live AI answers! 🐱✨"
+            "Add `GEMINI_API_KEY=...` in `/home/ayush/Projects/shefali-tutor/.env` and restart to unlock full live AI answers 🐱✨"
         )
     return (
-        f"Hii Shefali! 🐷💖 {note}\n\n"
-        f"Here is your RGUHS RS4 answer structure for **{message}** (Mode: `{mode}`):\n\n"
+        f"heyyy shefali 🐷💖 {note}\n\n"
+        f"heres ur RGUHS RS4 answer structure for **{message}** (Mode: `{mode}`):\n\n"
         "1. **Core Concept ('Why')**: Start with the underlying mechanism or anatomical basis.\n"
         "2. **RGUHS 10/5-Marker Format ('How to Write')**:\n"
         "   - **Definition & Textbook Ref** (*Narayan Reddy & Biswas / Suryakantha & Park / Dhingra / Sanjeev Kumar Mittal*)\n"
@@ -306,7 +313,7 @@ def _fallback_chat_reply(message: str, mode: str, err: str) -> str:
         "   - **Clinical Features / Pathological Findings + Table**\n"
         "   - **Investigations & Management / Medico-legal Aspects**\n"
         "3. **Viva & Repeated Exam Points**: Jot down 3 buzzwords + 1 mnemonic.\n\n"
-        "Set `GEMINI_API_KEY` in `.env` to get full custom textbook-grounded explanations here and on Telegram! 🐱💖"
+        "Set `GEMINI_API_KEY` in `.env` to get full custom textbook-grounded explanations here and on Telegram 🐱💖"
     )
 
 
