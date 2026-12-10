@@ -775,11 +775,6 @@
           <p class="brand-sub">3rd Year MBBS (RGUHS CBME / RS4) · BGS Global Institute of Medical Sciences, Bangalore</p>
         </div>
       </div>
-
-      <div class="status-pills">
-        <span id="healthGeminiPill" class="pill">✨ Checking AI...</span>
-        <span id="healthTgPill" class="pill">📱 Telegram Sync</span>
-      </div>
     </header>
 
     <!-- Navigation Tabs -->
@@ -1242,27 +1237,7 @@
 
     // --- Health Status ---
     async function loadHealth() {
-      try {
-        const h = await api('/health');
-        const gPill = $('#healthGeminiPill');
-        const tPill = $('#healthTgPill');
-        if (h.gemini_configured) {
-          gPill.textContent = `✨ Gemini AI Ready (${h.model})`;
-          gPill.className = 'pill ok';
-        } else {
-          gPill.textContent = '⚠️ Set GEMINI_API_KEY in .env';
-          gPill.className = 'pill warn';
-        }
-        if (h.telegram_configured) {
-          tPill.textContent = '📱 Telegram Bot Synced';
-          tPill.className = 'pill ok';
-        } else {
-          tPill.textContent = '📱 Telegram (Token Pending)';
-          tPill.className = 'pill';
-        }
-      } catch {
-        $('#healthGeminiPill').textContent = '⚠️ Backend Offline';
-      }
+      // Status pills removed from header per user preference
     }
 
     // --- TAB 1: Chat ---
@@ -1855,5 +1830,8 @@
       await Promise.all([loadSettings(), loadChatHistory(true), loadTasks(), loadFlashcards()]);
     })();
   </script>
+  <footer style="text-align:center; padding:18px 12px 26px; font-size:0.88rem; color:#9d4e73;">
+    Made with ❤️ by <a href="https://ayushetty.me" target="_blank" rel="noopener noreferrer" style="color:#d63384; font-weight:600; text-decoration:none;">Ayush Shetty</a>
+  </footer>
 </body>
 </html>
