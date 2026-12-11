@@ -10,11 +10,20 @@ from typing import Any
 
 import httpx
 
-from app.db import add_feedback, create_task, delete_task, list_tasks, update_task
+from app.db import (
+    add_feedback,
+    add_message,
+    create_task,
+    delete_task,
+    get_schedule_config,
+    list_tasks,
+    save_schedule_config,
+    update_task,
+)
 from app.notifications import send_feedback_whatsapp_alert
 from app.scheduler import auto_reschedule_missed
 from app.tutor import chat as tutor_chat
-from app.tutor import generate_flashcards
+from app.tutor import generate_flashcards, generate_practice
 
 logger = logging.getLogger("shefali_telegram_bot")
 
@@ -140,6 +149,121 @@ def _normalize_task_subject(raw: str, fallback_text: str = "") -> str:
     return _infer_subject(fallback_text) if fallback_text else "Other"
 
 
+def _normalize_practice_subject(raw: str, fallback_text: str = "") -> str:
+    cleaned = raw.strip()
+    if cleaned:
+        lower = cleaned.lower()
+        for subj in KNOWN_SUBJECTS:
+            if subj.lower() == lower:
+                return subj
+        inferred = _infer_subject(cleaned)
+        if inferred != "Other":
+            return inferred
+        return cleaned
+    return _infer_subject(fallback_text) if fallback_text else "Other"
+
+
+def _format_practice_output(subject: str, topic: str, data: dict[str, Any]) -> tuple[str, str]:
+    """Format RGUHS uni-pattern + NEET PG MCQs for Telegram and build a concise web-chat summary."""
+    uni_questions = data.get("uni_questions") or []
+    mcqs = data.get("mcqs") or []
+
+    tg_lines = [f"📝 **Practice Set: {subject} — {topic}**\n"]
+    summary_lines = [f"📝 **Practiced via Telegram: {subject} — {topic}**"]
+
+    if uni_questions:
+        tg_lines.append("🎓 **RGUHS University Pattern:**")
+        summary_lines.append(f"• **RGUHS Uni Questions ({len(uni_questions)}):**")
+        for idx, q in enumerate(uni_questions, start=1):
+            marks = q.get("marks")
+            qtype = q.get("type") or "Question"
+            label = f"{marks}M — {qtype}" if marks else qtype
+            question_text = q.get("question", "")
+            tg_lines.append(f"\n**Q{idx} ({label}):** {question_text}")
+            key_points = q.get("key_points") or []
+            if key_points:
+                tg_lines.append("*Rubric / Key Points:*")
+                for pt in key_points:
+                    tg_lines.append(f"  • {pt}")
+            if q.get("textbook_ref"):
+                tg_lines.append(f"📚 *Ref:* {q['textbook_ref']}")
+
+            marks_prefix = f"{marks}M: " if marks else ""
+            summary_lines.append(f"  {idx}. {marks_prefix}{question_text}")
+
+    if mcqs:
+        tg_lines.append("\n🧠 **NEET PG / NEXT Clinical MCQs:**")
+        summary_lines.append(f"• **NEET PG MCQs ({len(mcqs)}):**")
+        for idx, m in enumerate(mcqs, start=1):
+            tg_lines.append(f"\n**MCQ {idx}:** {m.get('question', '')}")
+            options = m.get("options") or []
+            for opt_idx, opt in enumerate(options):
+                tg_lines.append(f"  {chr(65 + opt_idx)}) {opt}")
+
+            c_idx = m.get("correct_index")
+            ans_tag = (
+                f" [Ans: {chr(65 + c_idx)}]"
+                if isinstance(c_idx, int) and 0 <= c_idx < len(options)
+                else ""
+            )
+            summary_lines.append(f"  {idx}. {m.get('question', '')}{ans_tag}")
+
+        tg_lines.append("\n🔑 **Answer Key & Explanations:**")
+        for idx, m in enumerate(mcqs, start=1):
+            options = m.get("options") or []
+            c_idx = m.get("correct_index")
+            if isinstance(c_idx, int) and 0 <= c_idx < len(options):
+                ans_text = f"{chr(65 + c_idx)}) {options[c_idx]}"
+            else:
+                ans_text = "See explanation"
+            tg_lines.append(f"**MCQ {idx}:** {ans_text}")
+            if m.get("explanation"):
+                tg_lines.append(f"💡 {m['explanation']}")
+            if m.get("textbook_ref"):
+                tg_lines.append(f"📚 *Ref:* {m['textbook_ref']}")
+
+    tg_lines.append("\nSynced summary to your Web Den chat! 💖")
+    return "\n".join(tg_lines), "\n".join(summary_lines)
+
+
+def _format_schedule_output(cfg: dict[str, Any]) -> str:
+    """Format current schedule, internal date, postings, and textbooks for Telegram."""
+    lines = [
+        "📅 **Shefali's Study Schedule & Books**\n",
+        f"🏥 **College:** {cfg.get('college', '')} ({cfg.get('year', '')})",
+        f"⏰ **Timings:** {cfg.get('college_timings', '')}",
+        f"🩺 **Current Posting:** {cfg.get('current_posting', '')}",
+        f"📝 **Next Internal Exam:** {cfg.get('next_internal_date') or 'Not set yet'}",
+        f"🎯 **Daily Study Goal:** {cfg.get('daily_study_goal_hours', 3.5)} hrs",
+    ]
+    postings = cfg.get("postings_schedule") or []
+    if postings:
+        lines.append("\n**Postings Rotation:**")
+        for p in postings:
+            dept = p.get("department", "")
+            timings = p.get("timings", "")
+            notes = p.get("notes", "")
+            note_part = f" — {notes}" if notes else ""
+            lines.append(f"• **{dept}** ({timings}){note_part}")
+
+    textbooks = cfg.get("textbooks") or {}
+    if textbooks:
+        lines.append("\n**Core Textbooks:**")
+        for subj, book in textbooks.items():
+            lines.append(f"• **{subj}:** {book}")
+
+    if cfg.get("notes"):
+        lines.append(f"\n📌 *Notes:* {cfg['notes']}")
+
+    lines.append(
+        "\nUpdate anytime:\n"
+        "• `/schedule internal YYYY-MM-DD`\n"
+        "• `/schedule posting <current posting>`\n"
+        "• `/schedule timings <college timings>`"
+    )
+    return "\n".join(lines)
+
+
 def _download_telegram_photo(
     client: httpx.Client,
     token: str,
@@ -215,6 +339,8 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
             "• `/simplify <topic>` — 🧸 Analogy-first intuitive explanation\n"
             "• `/clinical <topic>` — 🩺 BGS Global OPD / ward posting case guide\n"
             "• `/flashcard <subject> | <topic>` — 🃏 Generate & save flashcards\n"
+            "• `/practice <topic>` or `/practice <subject> | <topic>` — 📝 RGUHS 10/5M + NEET PG MCQs with key\n"
+            "• `/schedule` or `/schedule internal <YYYY-MM-DD>` / `/schedule posting <text>` — 📅 View or update schedule & books\n"
             "• `/tasks` — 📋 View your pending checklist\n"
             "• `/add <title>` or `/add <subject> | <title> | <YYYY-MM-DD>` — ➕ Add a checklist task\n"
             "• `/edit <id> <new title>` — ✏️ Edit a task title\n"
@@ -399,6 +525,177 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
         lines.append("Synced to your Web Den Flashcards tab! 💖")
         sent = send_text(client, token, chat_id, "\n".join(lines))
         return {"handled": True, "action": "flashcard", "count": len(cards), "sent": sent}
+
+    if cmd == "/practice":
+        arg = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+        if not arg:
+            sent = send_text(
+                client,
+                token,
+                chat_id,
+                "Usage: `/practice <topic>` or `/practice <subject> | <topic>` 📝\n"
+                "Example: `/practice FMT | Hanging` or `/practice Glaucoma`",
+            )
+            return {"handled": True, "action": "practice", "generated": False, "sent": sent}
+
+        if "|" in arg:
+            subj_part, topic_part = [p.strip() for p in arg.split("|", 1)]
+            if not topic_part:
+                sent = send_text(
+                    client,
+                    token,
+                    chat_id,
+                    "Please include a topic after `|`! Example: `/practice FMT | Hanging` 📝",
+                )
+                return {"handled": True, "action": "practice", "generated": False, "sent": sent}
+            subject = _normalize_practice_subject(subj_part, topic_part)
+            topic = topic_part
+        else:
+            subject = _infer_subject(arg)
+            topic = arg
+
+        _tg_call(client, token, "sendChatAction", {"chat_id": chat_id, "action": "typing"})
+        res = generate_practice(subject=subject, topic=topic)
+        reply_text, summary_text = _format_practice_output(subject, topic, res)
+        subj_val = "" if subject == "Other" else subject
+        user_msg = add_message(
+            role="user",
+            content=text,
+            source="telegram",
+            mode="normal",
+            subject=subj_val,
+        )
+        assistant_msg = add_message(
+            role="assistant",
+            content=summary_text,
+            source="telegram",
+            mode="normal",
+            subject=subj_val,
+        )
+        sent = send_text(client, token, chat_id, reply_text)
+        return {
+            "handled": True,
+            "action": "practice",
+            "generated": True,
+            "subject": subject,
+            "topic": topic,
+            "uni_count": len(res.get("uni_questions") or []),
+            "mcq_count": len(res.get("mcqs") or []),
+            "user_message_id": user_msg["id"],
+            "assistant_message_id": assistant_msg["id"],
+            "sent": sent,
+        }
+
+    if cmd == "/schedule":
+        arg = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+        if not arg:
+            cfg = get_schedule_config()
+            sent = send_text(client, token, chat_id, _format_schedule_output(cfg))
+            return {"handled": True, "action": "schedule", "updated": False, "settings": cfg, "sent": sent}
+
+        sub_parts = arg.split(maxsplit=1)
+        sub_cmd = sub_parts[0].lower()
+        sub_val = sub_parts[1].strip() if len(sub_parts) > 1 else ""
+
+        if sub_cmd == "internal":
+            if not sub_val:
+                sent = send_text(
+                    client,
+                    token,
+                    chat_id,
+                    "Usage: `/schedule internal <YYYY-MM-DD>` 📅\nExample: `/schedule internal 2026-12-20`",
+                )
+                return {"handled": True, "action": "schedule", "updated": False, "sent": sent}
+            try:
+                date.fromisoformat(sub_val)
+            except ValueError:
+                sent = send_text(
+                    client,
+                    token,
+                    chat_id,
+                    "Invalid date format! Use `YYYY-MM-DD`, e.g. `/schedule internal 2026-12-20`",
+                )
+                return {"handled": True, "action": "schedule", "updated": False, "sent": sent}
+            updated = save_schedule_config({"next_internal_date": sub_val})
+            sent = send_text(
+                client,
+                token,
+                chat_id,
+                f"📅 Updated **Next Internal Exam** date to `{updated['next_internal_date']}`!\n"
+                "Synced with your Web Den **My Schedule & Books** tab 💖",
+            )
+            return {
+                "handled": True,
+                "action": "schedule",
+                "updated": True,
+                "field": "next_internal_date",
+                "settings": updated,
+                "sent": sent,
+            }
+
+        if sub_cmd == "posting":
+            if not sub_val:
+                sent = send_text(
+                    client,
+                    token,
+                    chat_id,
+                    "Usage: `/schedule posting <current posting>` 🩺\nExample: `/schedule posting Ophthalmology OPD & Ward`",
+                )
+                return {"handled": True, "action": "schedule", "updated": False, "sent": sent}
+            updated = save_schedule_config({"current_posting": sub_val})
+            sent = send_text(
+                client,
+                token,
+                chat_id,
+                f"🩺 Updated **Current Posting** to **{updated['current_posting']}**!\n"
+                "Synced with your Web Den **My Schedule & Books** tab 💖",
+            )
+            return {
+                "handled": True,
+                "action": "schedule",
+                "updated": True,
+                "field": "current_posting",
+                "settings": updated,
+                "sent": sent,
+            }
+
+        if sub_cmd == "timings":
+            if not sub_val:
+                sent = send_text(
+                    client,
+                    token,
+                    chat_id,
+                    "Usage: `/schedule timings <college timings>` ⏰",
+                )
+                return {"handled": True, "action": "schedule", "updated": False, "sent": sent}
+            updated = save_schedule_config({"college_timings": sub_val})
+            sent = send_text(
+                client,
+                token,
+                chat_id,
+                f"⏰ Updated **College Timings** to **{updated['college_timings']}**!\n"
+                "Synced with your Web Den **My Schedule & Books** tab 💖",
+            )
+            return {
+                "handled": True,
+                "action": "schedule",
+                "updated": True,
+                "field": "college_timings",
+                "settings": updated,
+                "sent": sent,
+            }
+
+        sent = send_text(
+            client,
+            token,
+            chat_id,
+            "Usage:\n"
+            "• `/schedule` — View current timings, internal date, postings & books\n"
+            "• `/schedule internal <YYYY-MM-DD>` — Set next internal exam date\n"
+            "• `/schedule posting <text>` — Update current clinical posting\n"
+            "• `/schedule timings <text>` — Update college timings",
+        )
+        return {"handled": True, "action": "schedule", "updated": False, "sent": sent}
 
     # Mode-specific commands or normal study chat (with optional photo)
     forced_mode: str | None = None
