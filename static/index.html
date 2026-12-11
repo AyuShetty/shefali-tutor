@@ -1022,6 +1022,12 @@
   </style>
 </head>
 <body>
+  <div id="oinky-loader" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#fff0f6 0%,#ffe3ec 50%,#fce7f3 100%);transition:opacity 0.38s ease;">
+    <div style="font-size:3.2rem;animation:oinkyBounce 0.9s infinite alternate ease-in-out;">🐷💖🐱</div>
+    <div style="margin-top:10px;font-size:1.5rem;font-weight:800;color:#be185d;letter-spacing:0.03em;">OinkyMD</div>
+    <div id="oinkyLoaderMsg" style="margin-top:8px;font-size:0.98rem;font-weight:600;color:#9d174d;text-align:center;padding:0 20px;">welcome back shefali 🐷💖</div>
+  </div>
+  <style>@keyframes oinkyBounce{from{transform:translateY(0) scale(1)}to{transform:translateY(-8px) scale(1.06)}}</style>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
   <div class="floating-doodles" aria-hidden="true">
     <span class="doodle">🐷</span>
@@ -2364,8 +2370,23 @@
 
     // --- Initial Boot ---
     (async function init() {
-      await loadHealth();
-      await Promise.all([loadSettings(), loadChatHistory(true), loadTasks(), loadFlashcards(), loadMailbox()]);
+      const loaderMsgs = [
+        "welcome back shefali 🐷💖",
+        "getting ur textbooks ready bestie 📚✨",
+        "prepping rguhs 10-markers for u 🐱💕",
+        "manifesting easy viva & chill postings 😭💖",
+        "loading ur study den... u got this!! 🌸"
+      ];
+      const msgEl = document.getElementById("oinkyLoaderMsg");
+      if (msgEl) msgEl.textContent = loaderMsgs[Math.floor(Math.random() * loaderMsgs.length)];
+      const minWait = new Promise((r) => setTimeout(r, 950));
+      await Promise.all([minWait, loadHealth(), loadSettings(), loadChatHistory(true), loadTasks(), loadFlashcards(), loadMailbox()]);
+      const loader = document.getElementById("oinky-loader");
+      if (loader) {
+        loader.style.opacity = "0";
+        loader.style.pointerEvents = "none";
+        setTimeout(() => loader.remove(), 400);
+      }
     })();
 
     // --- Feedback / Report Issue Modal ---
