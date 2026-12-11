@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import base64
+from datetime import date
 import logging
 import os
 from typing import Any
 
 import httpx
 
-from app.db import add_feedback, list_tasks, update_task
+from app.db import add_feedback, create_task, delete_task, list_tasks, update_task
 from app.notifications import send_feedback_whatsapp_alert
 from app.scheduler import auto_reschedule_missed
 from app.tutor import chat as tutor_chat
@@ -22,6 +23,7 @@ TELEGRAM_FILE_BASE = "https://api.telegram.org/file/bot{token}/{file_path}"
 DEFAULT_PUBLIC_URL = "https://oinkymd.ayushetty.me"
 MAX_MSG_LEN = 3900
 KNOWN_SUBJECTS = ("FMT", "PSM", "ENT", "Ophthalmology", "NEET PG")
+VALID_TASK_SUBJECTS = ("FMT", "PSM", "ENT", "Ophthalmology", "NEET PG", "Posting", "Other")
 
 _EXT_MIME_MAP = {
     ".png": "image/png",
@@ -123,6 +125,21 @@ def _infer_subject(text: str) -> str:
     return "Other"
 
 
+def _normalize_task_subject(raw: str, fallback_text: str = "") -> str:
+    cleaned = raw.strip()
+    if cleaned:
+        lower = cleaned.lower()
+        for subj in VALID_TASK_SUBJECTS:
+            if subj.lower() == lower:
+                return subj
+        inferred = _infer_subject(cleaned)
+        if inferred != "Other":
+            return inferred
+        if "POSTING" in cleaned.upper() or "WARD" in cleaned.upper() or "OPD" in cleaned.upper():
+            return "Posting"
+    return _infer_subject(fallback_text) if fallback_text else "Other"
+
+
 def _download_telegram_photo(
     client: httpx.Client,
     token: str,
@@ -185,8 +202,9 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
 
     public_url = os.getenv("APP_PUBLIC_URL", DEFAULT_PUBLIC_URL).strip() or DEFAULT_PUBLIC_URL
     lower = text.lower()
+    cmd = lower.split(maxsplit=1)[0].split("@")[0]
 
-    if lower.startswith("/start") or lower.startswith("/help"):
+    if cmd in ("/start", "/help"):
         welcome = (
             "Hii Shefali! 🐷💖🐱 I'm **OinkyMD**, your 3rd Year MBBS RGUHS (BGS Global) study partner!\n\n"
             "Everything you chat here is synced live with your Web Study Den:\n"
@@ -197,15 +215,18 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
             "• `/simplify <topic>` — 🧸 Analogy-first intuitive explanation\n"
             "• `/clinical <topic>` — 🩺 BGS Global OPD / ward posting case guide\n"
             "• `/flashcard <subject> | <topic>` — 🃏 Generate & save flashcards\n"
-            "• `/missed` — 🐷 Auto-reschedule today's/missed tasks evenly\n"
             "• `/tasks` — 📋 View your pending checklist\n"
+            "• `/add <title>` or `/add <subject> | <title> | <YYYY-MM-DD>` — ➕ Add a checklist task\n"
+            "• `/edit <id> <new title>` — ✏️ Edit a task title\n"
+            "• `/delete <id>` — 🗑️ Delete a task\n"
             "• `/done <id>` — ✅ Mark a task completed\n"
+            "• `/missed` — 🐷 Auto-reschedule today's/missed tasks evenly\n"
             "• `/feedback <message>` — 🐛 Report an issue or send feedback"
         )
         sent = send_text(client, token, chat_id, welcome)
         return {"handled": True, "action": "start", "sent": sent}
 
-    if lower.startswith("/missed"):
+    if cmd == "/missed":
         _tg_call(client, token, "sendChatAction", {"chat_id": chat_id, "action": "typing"})
         res = auto_reschedule_missed(mark_today_missed=True, include_overdue=True)
         if res["rescheduled_count"] == 0:
@@ -221,7 +242,7 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
         sent = send_text(client, token, chat_id, "\n".join(lines))
         return {"handled": True, "action": "missed", "rescheduled_count": res["rescheduled_count"], "sent": sent}
 
-    if lower.startswith("/tasks"):
+    if cmd == "/tasks":
         tasks = list_tasks()
         active = [t for t in tasks if t["status"] in ("pending", "missed")]
         if not active:
@@ -231,16 +252,99 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
         for t in active[:15]:
             badge = "⚠️ MISSED" if t["status"] == "missed" else f"📅 {t['scheduled_date']}"
             lines.append(f"• `#{t['id']}` **[{t['subject']}]** {t['title']} ({badge})")
-        lines.append("\nReply `/done <id>` to tick one off or `/missed` to rebalance!")
+        lines.append("\nReply `/add <title>`, `/done <id>`, `/edit <id> <new title>`, `/delete <id>`, or `/missed`!")
         sent = send_text(client, token, chat_id, "\n".join(lines))
         return {"handled": True, "action": "tasks", "count": len(active), "sent": sent}
 
-    if lower.startswith("/done"):
+    if cmd == "/add":
+        arg = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+        if not arg:
+            sent = send_text(
+                client,
+                token,
+                chat_id,
+                "Usage: `/add <title>` or `/add <subject> | <title> | <YYYY-MM-DD>` ➕\n"
+                "Example: `/add ENT | Revise CSOM | 2026-12-15`",
+            )
+            return {"handled": True, "action": "add", "created": False, "sent": sent}
+
+        due_date: str | None = None
+        if "|" in arg:
+            segments = [p.strip() for p in arg.split("|")]
+            subj_part = segments[0]
+            title_part = segments[1] if len(segments) > 1 else ""
+            due_part = segments[2] if len(segments) > 2 else ""
+            if not title_part:
+                sent = send_text(
+                    client,
+                    token,
+                    chat_id,
+                    "Please provide a task title after `|`! Example: `/add ENT | Revise CSOM | 2026-12-15`",
+                )
+                return {"handled": True, "action": "add", "created": False, "sent": sent}
+            if due_part:
+                try:
+                    date.fromisoformat(due_part)
+                    due_date = due_part
+                except ValueError:
+                    sent = send_text(
+                        client,
+                        token,
+                        chat_id,
+                        "Invalid date format! Use `YYYY-MM-DD`, e.g. `/add ENT | Revise CSOM | 2026-12-15`",
+                    )
+                    return {"handled": True, "action": "add", "created": False, "sent": sent}
+            subject = _normalize_task_subject(subj_part, title_part)
+        else:
+            title_part = arg
+            subject = _normalize_task_subject("", title_part)
+
+        task = create_task({"title": title_part, "subject": subject, "due_date": due_date})
+        due_str = f", due {task['due_date']}" if task.get("due_date") else ""
+        sent = send_text(
+            client,
+            token,
+            chat_id,
+            f"➕ Added task `#{task['id']}`: **[{task['subject']}] {task['title']}** (📅 {task['scheduled_date']}{due_str}) 🐷💖",
+        )
+        return {"handled": True, "action": "add", "created": True, "task_id": task["id"], "task": task, "sent": sent}
+
+    if cmd == "/edit":
+        parts = text.split(maxsplit=2)
+        raw_id = parts[1].strip().lstrip("#") if len(parts) > 1 else ""
+        new_title = parts[2].strip() if len(parts) > 2 else ""
+        if not raw_id.isdigit() or not new_title:
+            sent = send_text(client, token, chat_id, "Usage: `/edit <task_id> <new title>` (check IDs with `/tasks`) ✏️")
+            return {"handled": True, "action": "edit", "updated": False, "sent": sent}
+        task_id = int(raw_id)
+        updated = update_task(task_id, {"title": new_title})
+        if not updated:
+            sent = send_text(client, token, chat_id, f"Couldn't find task `#{task_id}` 🐱")
+            return {"handled": True, "action": "edit", "task_id": task_id, "updated": False, "sent": sent}
+        sent = send_text(client, token, chat_id, f"✏️ Updated task `#{updated['id']}`: **[{updated['subject']}] {updated['title']}** 🐷💖")
+        return {"handled": True, "action": "edit", "task_id": task_id, "updated": True, "task": updated, "sent": sent}
+
+    if cmd == "/delete":
         parts = text.split(maxsplit=1)
-        if len(parts) < 2 or not parts[1].strip().isdigit():
+        raw_id = parts[1].strip().lstrip("#") if len(parts) > 1 else ""
+        if not raw_id.isdigit():
+            sent = send_text(client, token, chat_id, "Usage: `/delete <task_id>` (check IDs with `/tasks`) 🗑️")
+            return {"handled": True, "action": "delete", "deleted": False, "sent": sent}
+        task_id = int(raw_id)
+        deleted = delete_task(task_id)
+        if not deleted:
+            sent = send_text(client, token, chat_id, f"Couldn't find task `#{task_id}` 🐱")
+            return {"handled": True, "action": "delete", "task_id": task_id, "deleted": False, "sent": sent}
+        sent = send_text(client, token, chat_id, f"🗑️ Deleted task `#{task_id}` from your checklist! 🐷💖")
+        return {"handled": True, "action": "delete", "task_id": task_id, "deleted": True, "sent": sent}
+
+    if cmd == "/done":
+        parts = text.split(maxsplit=1)
+        raw_id = parts[1].strip().lstrip("#") if len(parts) > 1 else ""
+        if not raw_id.isdigit():
             sent = send_text(client, token, chat_id, "Usage: `/done <task_id>` (check IDs with `/tasks`)")
             return {"handled": True, "action": "done", "updated": False, "sent": sent}
-        task_id = int(parts[1].strip())
+        task_id = int(raw_id)
         updated = update_task(task_id, {"status": "done"})
         if not updated:
             sent = send_text(client, token, chat_id, f"Couldn't find task `#{task_id}` 🐱")

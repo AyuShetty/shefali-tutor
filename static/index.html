@@ -1492,6 +1492,9 @@
         $$('.tab-panel').forEach((p) => p.classList.remove('active'));
         btn.classList.add('active');
         $(`#tab-${btn.dataset.tab}`).classList.add('active');
+        if (btn.dataset.tab === 'tasks') {
+          loadTasks(true);
+        }
       });
     });
 
@@ -1685,7 +1688,7 @@
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        await loadChatHistory(true);
+        await Promise.all([loadChatHistory(true), loadTasks(true)]);
       } catch (err) {
         alert('Chat error: ' + err.message);
       } finally {
@@ -1700,6 +1703,13 @@
         loadChatHistory(false);
       }
     }, 8000);
+
+    // Poll checklist periodically when Checklist tab is active so Telegram changes appear live
+    setInterval(() => {
+      if ($('#tab-tasks').classList.contains('active')) {
+        loadTasks(true);
+      }
+    }, 10000);
 
     // --- TAB 2: Checklist & Auto-Rescheduler ---
     let allTasks = [];
@@ -1827,13 +1837,15 @@
       });
     }
 
-    async function loadTasks() {
+    async function loadTasks(silent = false) {
       try {
         const data = await api('/api/tasks');
         applyTasksState(data.tasks || []);
       } catch (e) {
         console.error(e);
-        showToast(`Failed to load checklist: ${e.message}`, 'error');
+        if (!silent) {
+          showToast(`Failed to load checklist: ${e.message}`, 'error');
+        }
       }
     }
 

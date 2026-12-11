@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+from datetime import date
 import json
+import logging
 import os
 import re
 from typing import Any
@@ -13,13 +15,21 @@ import httpx
 from app.db import (
     add_message,
     create_flashcard,
+    create_task,
+    delete_task,
     get_messages,
     get_schedule_config,
     list_tasks,
     load_env_file,
+    update_task,
 )
+from app.scheduler import auto_reschedule_missed
+
+logger = logging.getLogger("shefali_tutor")
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+_VALID_TASK_SUBJECTS = ("FMT", "PSM", "ENT", "Ophthalmology", "NEET PG", "Posting", "Other")
+_ACTION_BLOCK_RE = re.compile(r"<!--\s*ACTION\s*:(.*?)-->", re.DOTALL)
 
 CRISIS_KEYWORDS = (
     "exam tomorrow",
@@ -101,14 +111,14 @@ def _build_system_prompt(mode: str, subject: str = "") -> str:
     """Build the personalized RGUHS 3rd Year MBBS BGS Global system prompt."""
     cfg = get_schedule_config()
     textbooks = cfg.get("textbooks", {})
-    pending_tasks = list_tasks(status="pending")[:6]
-    missed_tasks = list_tasks(status="missed")[:4]
+    pending_tasks = list_tasks(status="pending")[:12]
+    missed_tasks = list_tasks(status="missed")[:8]
 
     tasks_summary_lines = []
     for t in missed_tasks:
-        tasks_summary_lines.append(f"- [MISSED] {t['subject']}: {t['title']} (due {t.get('due_date') or 'flex'})")
+        tasks_summary_lines.append(f"- [#{t['id']} MISSED] {t['subject']}: {t['title']} (due {t.get('due_date') or 'flex'})")
     for t in pending_tasks:
-        tasks_summary_lines.append(f"- [PENDING {t['scheduled_date']}] {t['subject']}: {t['title']}")
+        tasks_summary_lines.append(f"- [#{t['id']} PENDING {t['scheduled_date']}] {t['subject']}: {t['title']}")
     tasks_context = "\n".join(tasks_summary_lines) if tasks_summary_lines else "No active checklist items."
 
     tb_fmt = textbooks.get("FMT", "K.S. Narayan Reddy & Gautam Biswas")
@@ -146,6 +156,19 @@ def _build_system_prompt(mode: str, subject: str = "") -> str:
 - **Medical & Exam Rigor (NEVER compromise):**
   - Inside actual medical explanations and RGUHS exam answers, keep terminology, classifications, drug names, and textbook references 100% crisp, formal, and examiner-ready for RGUHS RS4 CBME & NEET PG / NEXT.
   - Never fabricate medical facts, drug doses, IPC/BNS legal sections, or textbook classifications. Note BNS equivalents alongside classic IPC sections in FMT where helpful for RGUHS RS4.
+
+### Checklist & Task Actions (Live Sync)
+Today's date is {date.today().isoformat()}.
+If Shefali asks in natural language to **add a task**, **mark a task done or missed**, **delete a task**, or **reschedule missed tasks**, reply warmly and append a hidden single-line JSON action block at the very end of your reply (nothing after it):
+- Add a task (`due_date` must be `YYYY-MM-DD` or `null`):
+  `<!--ACTION:{{"type":"add_task","title":"...","subject":"FMT|PSM|ENT|Ophthalmology|NEET PG|Posting|Other","due_date":"YYYY-MM-DD|null"}}-->`
+- Mark a task done or missed (use `task_id` from the checklist snapshot above, and `"status":"done"` or `"status":"missed"`):
+  `<!--ACTION:{{"type":"complete_task","task_id":123,"title":"...","status":"done"}}-->`
+- Delete a task:
+  `<!--ACTION:{{"type":"delete_task","task_id":123,"title":"..."}}-->`
+- Reschedule missed tasks:
+  `<!--ACTION:{{"type":"reschedule_missed"}}-->`
+Only append an `<!--ACTION:...-->` block when Shefali explicitly asks to manage her checklist/tasks. Use JSON `null` (not string `"null"`) when `due_date` is omitted.
 """
 
     if mode == "crisis":
@@ -363,6 +386,150 @@ def _fallback_chat_reply(message: str, mode: str, err: str) -> str:
     )
 
 
+def _normalize_action_subject(raw: str | None, title: str = "") -> str:
+    """Map an action subject or task title to a valid checklist subject."""
+    for candidate in ((raw or "").strip(), title.strip()):
+        if not candidate:
+            continue
+        lower = candidate.lower()
+        for subj in _VALID_TASK_SUBJECTS:
+            if subj.lower() == lower:
+                return subj
+        upper = candidate.upper()
+        for subj in ("FMT", "PSM", "ENT", "OPHTHALMOLOGY", "NEET PG"):
+            if subj in upper:
+                return "Ophthalmology" if subj == "OPHTHALMOLOGY" else subj
+        if "OPHTHAL" in upper or "GLAUCOMA" in upper or "CATARACT" in upper:
+            return "Ophthalmology"
+        if "EAR" in upper or "NOSE" in upper or "THROAT" in upper or "CSOM" in upper:
+            return "ENT"
+        if "FORENSIC" in upper or "TOXIC" in upper or "AUTOPSY" in upper:
+            return "FMT"
+        if "EPIDEMIOL" in upper or "PARK" in upper or "SURYAKANTHA" in upper or "IMMUN" in upper:
+            return "PSM"
+        if "POSTING" in upper or "WARD" in upper or "OPD" in upper:
+            return "Posting"
+    return "Other"
+
+
+def _resolve_action_task_id(payload: dict[str, Any], prefer_active: bool = True) -> int | None:
+    """Resolve a task ID from explicit task_id/id or fallback title match."""
+    tasks = list_tasks()
+    raw_id = payload.get("task_id", payload.get("id"))
+    if raw_id is not None:
+        id_str = str(raw_id).strip().lstrip("#")
+        if id_str.isdigit():
+            target_id = int(id_str)
+            if any(t["id"] == target_id for t in tasks):
+                return target_id
+
+    title_query = str(payload.get("title") or "").strip().lower()
+    if not title_query:
+        return None
+
+    ordered = (
+        sorted(tasks, key=lambda t: (0 if t["status"] in ("pending", "missed") else 1, t["id"]))
+        if prefer_active
+        else tasks
+    )
+    for t in ordered:
+        if t["title"].strip().lower() == title_query:
+            return t["id"]
+    for t in ordered:
+        t_title = t["title"].strip().lower()
+        if title_query in t_title or t_title in title_query:
+            return t["id"]
+    return None
+
+
+def _execute_chat_action(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Execute a parsed chat <!--ACTION:...--> instruction against DB or scheduler."""
+    action_type = str(payload.get("type") or "").strip().lower()
+    if not action_type:
+        return None
+
+    if action_type == "add_task":
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            return {"type": "add_task", "ok": False, "reason": "empty_title"}
+        subject = _normalize_action_subject(
+            str(payload.get("subject")) if payload.get("subject") is not None else None,
+            title=title,
+        )
+        due_date: str | None = None
+        raw_due = payload.get("due_date")
+        if isinstance(raw_due, str):
+            cand = raw_due.strip()
+            if cand and cand.lower() not in {"null", "none"}:
+                try:
+                    date.fromisoformat(cand[:10])
+                    due_date = cand[:10]
+                except ValueError:
+                    due_date = None
+        task_data: dict[str, Any] = {"title": title, "subject": subject, "due_date": due_date}
+        raw_sched = payload.get("scheduled_date")
+        if isinstance(raw_sched, str):
+            cand_sched = raw_sched.strip()
+            if cand_sched and cand_sched.lower() not in {"null", "none"}:
+                try:
+                    date.fromisoformat(cand_sched[:10])
+                    task_data["scheduled_date"] = cand_sched[:10]
+                except ValueError:
+                    pass
+        created = create_task(task_data)
+        return {"type": "add_task", "ok": True, "task": created}
+
+    if action_type in {"complete_task", "mark_done", "mark_missed", "miss_task", "update_task"}:
+        if action_type in {"mark_missed", "miss_task"}:
+            status = "missed"
+        else:
+            raw_status = str(payload.get("status") or "done").strip().lower()
+            status = raw_status if raw_status in {"done", "missed", "pending"} else "done"
+        task_id = _resolve_action_task_id(payload, prefer_active=(status != "pending"))
+        if task_id is None:
+            return {"type": action_type, "ok": False, "reason": "task_not_found"}
+        updated = update_task(task_id, {"status": status})
+        return {"type": "complete_task", "ok": bool(updated), "status": status, "task": updated}
+
+    if action_type == "delete_task":
+        task_id = _resolve_action_task_id(payload, prefer_active=False)
+        if task_id is None:
+            return {"type": "delete_task", "ok": False, "reason": "task_not_found"}
+        deleted = delete_task(task_id)
+        return {"type": "delete_task", "ok": deleted, "task_id": task_id}
+
+    if action_type == "reschedule_missed":
+        mark_today = bool(payload.get("mark_today_missed", False))
+        res = auto_reschedule_missed(mark_today_missed=mark_today, include_overdue=True)
+        return {"type": "reschedule_missed", "ok": True, "rescheduled_count": res["rescheduled_count"]}
+
+    return {"type": action_type, "ok": False, "reason": "unknown_action"}
+
+
+def _parse_and_execute_actions(reply_text: str) -> tuple[str, list[dict[str, Any]]]:
+    """Strip hidden <!--ACTION:...--> blocks from reply text and run each action."""
+    executed: list[dict[str, Any]] = []
+    for match in _ACTION_BLOCK_RE.finditer(reply_text):
+        raw_json = match.group(1).strip()
+        if not raw_json:
+            continue
+        try:
+            payload = json.loads(raw_json)
+        except Exception as exc:
+            logger.warning("Failed to parse chat ACTION JSON %r: %s", raw_json, exc)
+            continue
+        if isinstance(payload, dict):
+            try:
+                outcome = _execute_chat_action(payload)
+                if outcome is not None:
+                    executed.append(outcome)
+            except Exception as exc:
+                logger.warning("Failed to execute chat ACTION %r: %s", payload, exc)
+
+    clean_reply = _ACTION_BLOCK_RE.sub("", reply_text).strip()
+    return clean_reply, executed
+
+
 def chat(
     message: str,
     mode: str | None = None,
@@ -413,20 +580,25 @@ def chat(
     if not reply_text:
         reply_text = _fallback_chat_reply(clean_msg or "Uploaded medical image", resolved_mode, err or "unknown")
 
+    clean_reply, executed_actions = _parse_and_execute_actions(reply_text)
+    if not clean_reply:
+        clean_reply = "Done! Updated your study checklist 🐷💖"
+
     assistant_row = add_message(
         role="assistant",
-        content=reply_text,
+        content=clean_reply,
         source=source,
         mode=resolved_mode,
         subject=subject,
     )
 
     return {
-        "reply": reply_text,
+        "reply": clean_reply,
         "detected_mode": resolved_mode,
         "user_message": user_row,
         "assistant_message": assistant_row,
         "used_fallback": err is not None,
+        "actions": executed_actions,
     }
 
 
