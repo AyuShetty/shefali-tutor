@@ -838,7 +838,8 @@
       gap: 10px;
       flex-wrap: wrap;
     }
-    .feedback-trigger-btn {
+    .feedback-trigger-btn,
+    .mailbox-trigger-btn {
       border-radius: 999px;
       padding: 8px 14px;
       font-size: 0.85rem;
@@ -847,10 +848,107 @@
       color: var(--pink-600);
       border: 1.8px solid var(--pink-300);
       box-shadow: 0 4px 12px rgba(236, 64, 140, 0.12);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      position: relative;
     }
-    .feedback-trigger-btn:hover:not(:disabled) {
+    .feedback-trigger-btn:hover:not(:disabled),
+    .mailbox-trigger-btn:hover:not(:disabled) {
       background: var(--pink-100);
       transform: translateY(-1px);
+    }
+    .mailbox-trigger-btn.has-unread {
+      background: linear-gradient(135deg, #fff0f7 0%, #ffe0ef 100%);
+      border-color: var(--pink-400);
+      box-shadow: 0 6px 16px rgba(236, 64, 140, 0.22);
+    }
+    .mailbox-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--pink-500), var(--pink-600));
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 800;
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(219, 39, 119, 0.35);
+    }
+    .mailbox-badge.hidden {
+      display: none;
+    }
+    .mailbox-modal-card {
+      max-width: 540px;
+    }
+    .mailbox-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 58vh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .mailbox-item {
+      background: #fff9fc;
+      border: 1.8px solid var(--pink-200);
+      border-radius: 18px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 12px rgba(236, 64, 140, 0.08);
+    }
+    .mailbox-item.unread {
+      background: linear-gradient(160deg, #fff0f7 0%, #ffe6f2 100%);
+      border-color: var(--pink-400);
+    }
+    .mailbox-item-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .mailbox-item-title {
+      margin: 0;
+      font-family: 'Quicksand', 'Nunito', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--berry);
+    }
+    .mailbox-item-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-soft);
+    }
+    .mailbox-new-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--pink-500);
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+    .mailbox-item-body {
+      margin: 0;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .mailbox-empty {
+      text-align: center;
+      padding: 24px 12px;
+      color: var(--text-soft);
+      font-weight: 600;
+      font-size: 0.92rem;
     }
     .modal-backdrop {
       position: fixed;
@@ -969,6 +1067,10 @@
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" id="openMailboxBtn" class="btn mailbox-trigger-btn" title="Updates &amp; notes from Ayush">
+          💌 Mailbox
+          <span id="mailboxBadge" class="mailbox-badge hidden" aria-label="Unread mailbox messages">0</span>
+        </button>
         <button type="button" id="openFeedbackBtn" class="btn feedback-trigger-btn" title="Report a bug or suggest a feature">
           🐛 Report Issue
         </button>
@@ -1338,6 +1440,22 @@
           <button type="submit" id="feedbackSubmitBtn" class="btn btn-primary">Send Feedback 💌</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="mailboxModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mailboxModalTitle" aria-hidden="true">
+    <div class="modal-card mailbox-modal-card">
+      <div class="modal-header">
+        <h2 id="mailboxModalTitle" class="modal-title">💌 Developer Mailbox 💖</h2>
+        <button type="button" id="closeMailboxBtn" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-sub">Updates, new features, and quick notes from Ayush.</p>
+      <div id="mailboxList" class="mailbox-list">
+        <div class="mailbox-empty">Loading notes...</div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="doneMailboxBtn" class="btn btn-primary">Got it 💖</button>
+      </div>
     </div>
   </div>
 
@@ -2247,7 +2365,7 @@
     // --- Initial Boot ---
     (async function init() {
       await loadHealth();
-      await Promise.all([loadSettings(), loadChatHistory(true), loadTasks(), loadFlashcards()]);
+      await Promise.all([loadSettings(), loadChatHistory(true), loadTasks(), loadFlashcards(), loadMailbox()]);
     })();
 
     // --- Feedback / Report Issue Modal ---
@@ -2278,9 +2396,94 @@
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && feedbackModal?.classList.contains('open')) {
-        closeFeedbackModal();
+      if (e.key === 'Escape') {
+        if (feedbackModal?.classList.contains('open')) closeFeedbackModal();
+        if (mailboxModal?.classList.contains('open')) closeMailboxModal();
       }
+    });
+
+    // --- Developer Mailbox Modal ---
+    const mailboxModal = $('#mailboxModal');
+    const mailboxBadge = $('#mailboxBadge');
+    const openMailboxBtn = $('#openMailboxBtn');
+    const mailboxList = $('#mailboxList');
+
+    function updateMailboxBadge(unreadCount) {
+      const count = Number(unreadCount || 0);
+      if (mailboxBadge) {
+        mailboxBadge.textContent = count > 99 ? '99+' : String(count);
+        mailboxBadge.classList.toggle('hidden', count <= 0);
+      }
+      if (openMailboxBtn) {
+        openMailboxBtn.classList.toggle('has-unread', count > 0);
+      }
+    }
+
+    function renderMailbox(messages) {
+      if (!mailboxList) return;
+      if (!messages || messages.length === 0) {
+        mailboxList.innerHTML = '<div class="mailbox-empty">No notes right now 💖</div>';
+        return;
+      }
+      mailboxList.innerHTML = messages
+        .map((m) => {
+          const isUnread = Number(m.is_read) === 0;
+          const who = m.sender === 'dev' ? 'from Ayush' : `from ${escapeHtml(m.sender || 'dev')}`;
+          const dateLabel = (m.created_at || '').slice(0, 10);
+          return `
+            <article class="mailbox-item ${isUnread ? 'unread' : ''}">
+              <div class="mailbox-item-header">
+                <h3 class="mailbox-item-title">${escapeHtml(m.title)}</h3>
+                <div class="mailbox-item-meta">
+                  ${isUnread ? '<span class="mailbox-new-pill">NEW</span>' : ''}
+                  <span>${who}${dateLabel ? ` · ${escapeHtml(dateLabel)}` : ''}</span>
+                </div>
+              </div>
+              <p class="mailbox-item-body">${escapeHtml(m.body)}</p>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    async function loadMailbox() {
+      try {
+        const data = await api('/api/mailbox');
+        updateMailboxBadge(data.unread_count || 0);
+        renderMailbox(data.messages || []);
+        return data;
+      } catch (e) {
+        console.error(e);
+        return null;
+      }
+    }
+
+    async function openMailboxModal() {
+      if (!mailboxModal) return;
+      mailboxModal.classList.add('open');
+      mailboxModal.setAttribute('aria-hidden', 'false');
+      const data = await loadMailbox();
+      if (data && Number(data.unread_count || 0) > 0) {
+        try {
+          await api('/api/mailbox/read', { method: 'POST' });
+          updateMailboxBadge(0);
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+
+    function closeMailboxModal() {
+      if (!mailboxModal) return;
+      mailboxModal.classList.remove('open');
+      mailboxModal.setAttribute('aria-hidden', 'true');
+    }
+
+    openMailboxBtn?.addEventListener('click', openMailboxModal);
+    $('#closeMailboxBtn')?.addEventListener('click', closeMailboxModal);
+    $('#doneMailboxBtn')?.addEventListener('click', closeMailboxModal);
+    mailboxModal?.addEventListener('click', (e) => {
+      if (e.target === mailboxModal) closeMailboxModal();
     });
 
     feedbackForm?.addEventListener('submit', async (e) => {

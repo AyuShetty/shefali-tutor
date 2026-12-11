@@ -15,9 +15,11 @@ from app.db import (
     add_message,
     create_task,
     delete_task,
+    get_meta,
     get_schedule_config,
     list_tasks,
     save_schedule_config,
+    set_meta,
     update_task,
 )
 from app.notifications import send_feedback_whatsapp_alert
@@ -347,6 +349,7 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
             "• `/delete <id>` — 🗑️ Delete a task\n"
             "• `/done <id>` — ✅ Mark a task completed\n"
             "• `/missed` — 🐷 Auto-reschedule today's/missed tasks evenly\n"
+            "• `/remind <preference>` — ⏰ Save how/when you want Telegram reminders\n"
             "• `/feedback <message>` — 🐛 Report an issue or send feedback"
         )
         sent = send_text(client, token, chat_id, welcome)
@@ -498,6 +501,33 @@ def handle_message(client: httpx.Client, token: str, msg: dict[str, Any]) -> dic
             f"🐛 Feedback saved (`#{item['id']}`)! Ayush has been pinged on WhatsApp 💖",
         )
         return {"handled": True, "action": "feedback", "saved": True, "feedback_id": item["id"], "sent": sent}
+
+    if cmd == "/remind":
+        parts = text.split(maxsplit=1)
+        pref = parts[1].strip() if len(parts) > 1 else ""
+        if not pref:
+            current_pref = get_meta("reminder_preference")
+            current_line = f"\n\nCurrent saved preference: `{current_pref}`" if current_pref else ""
+            sent = send_text(
+                client,
+                token,
+                chat_id,
+                "Usage: `/remind <how and when you want reminders>` ⏰\n"
+                "Examples:\n"
+                "• `/remind 8am morning checklist and 30 mins before postings`\n"
+                "• `/remind 8pm nightly review + alerts before internals`"
+                f"{current_line}",
+            )
+            return {"handled": True, "action": "remind", "saved": False, "preference": current_pref, "sent": sent}
+        set_meta("reminder_preference", pref)
+        sent = send_text(
+            client,
+            token,
+            chat_id,
+            f"⏰ Got it, saved your reminder preference: **{pref}**\n"
+            "Synced with your study den so Ayush can tune your @oinkymd_shefali_bot reminders 💖",
+        )
+        return {"handled": True, "action": "remind", "saved": True, "preference": pref, "sent": sent}
 
     if lower.startswith("/flashcard"):
         arg = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""

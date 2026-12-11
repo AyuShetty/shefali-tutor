@@ -241,6 +241,16 @@ def init_db() -> None:
             created_at TEXT NOT NULL
         )
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS mailbox (
+            id {id_col},
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            sender TEXT DEFAULT 'dev',
+            is_read INTEGER DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+        """,
     ]
 
     with get_conn() as conn:
@@ -369,6 +379,28 @@ def init_db() -> None:
                     (welcome, now_iso),
                 )
             _set_meta_flag("seeded_welcome")
+
+        # Seed initial developer mailbox message ONCE (guarded by meta key)
+        if "seeded_mailbox_v1" not in meta:
+            mailbox_title = "hey, quick update + reminder setup 💌"
+            mailbox_body = (
+                "heyy shefali, quick update on the study den\n\n"
+                "the telegram bot @oinkymd_shefali_bot is live now and synced with this website. "
+                "u can upload photos of notes or questions, use /practice for RGUHS questions and NEET PG MCQs, "
+                "check or update ur timings with /schedule, and manage tasks anytime with /add, /edit, and /delete\n\n"
+                "need a small thing from u:\n"
+                "1. tell me how u want to be reminded on telegram (morning checklist, before postings, before internals, or any specific times that work for u)\n"
+                "2. keep telegram notifications turned on for @oinkymd_shefali_bot so u dont miss them\n"
+                "3. u can reply right here in the web chat or just message @oinkymd_shefali_bot on telegram (or use /remind), both stay synced"
+            )
+            conn.execute(
+                f"""
+                INSERT INTO mailbox (title, body, sender, is_read, created_at)
+                VALUES ({ph}, {ph}, 'dev', 0, {ph})
+                """,
+                (mailbox_title, mailbox_body, now_iso),
+            )
+            _set_meta_flag("seeded_mailbox_v1")
 
         conn.commit()
 
@@ -733,3 +765,103 @@ def list_feedback(limit: int = 50) -> list[dict[str, Any]]:
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+# --- Meta & Mailbox helpers ---
+
+def get_meta(key: str, default: str | None = None) -> str | None:
+    """Return a string value from the meta table, or default if missing."""
+    clean_key = (key or "").strip()
+    if not clean_key:
+        return default
+    ph = "%s" if _is_postgres() else "?"
+    with get_conn() as conn:
+        row = conn.execute(
+            f"SELECT value FROM meta WHERE key = {ph}",
+            (clean_key,),
+        ).fetchone()
+        if row is None:
+            return default
+        return str(row["value"])
+
+
+def set_meta(key: str, value: str) -> str:
+    """Upsert a key/value pair in the meta table and return the stored value."""
+    clean_key = (key or "").strip()
+    if not clean_key:
+        raise ValueError("Meta key cannot be empty")
+    str_val = str(value)
+    is_pg = _is_postgres()
+    with get_conn() as conn:
+        if is_pg:
+            conn.execute(
+                """
+                INSERT INTO meta (key, value) VALUES (%s, %s)
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+                """,
+                (clean_key, str_val),
+            )
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                (clean_key, str_val),
+            )
+    return str_val
+
+
+def list_mailbox(limit: int = 30) -> list[dict[str, Any]]:
+    """Return developer mailbox messages ordered newest first."""
+    ph = "%s" if _is_postgres() else "?"
+    with get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM mailbox ORDER BY id DESC LIMIT {ph}",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def count_unread_mailbox() -> int:
+    """Return count of unread mailbox messages."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT COUNT(*) AS c FROM mailbox WHERE is_read = 0").fetchone()
+        return int(row["c"]) if row else 0
+
+
+def add_mailbox_message(title: str, body: str, sender: str = "dev") -> dict[str, Any]:
+    """Insert a mailbox message and return its row dict."""
+    clean_title = (title or "").strip()
+    clean_body = (body or "").strip()
+    if not clean_title or not clean_body:
+        raise ValueError("Mailbox title and body cannot be empty")
+    clean_sender = (sender or "dev").strip() or "dev"
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    is_pg = _is_postgres()
+    with get_conn() as conn:
+        if is_pg:
+            cur = conn.execute(
+                """
+                INSERT INTO mailbox (title, body, sender, is_read, created_at)
+                VALUES (%s, %s, %s, 0, %s)
+                RETURNING id
+                """,
+                (clean_title, clean_body, clean_sender, now_iso),
+            )
+            new_id = cur.fetchone()["id"]
+            row = conn.execute("SELECT * FROM mailbox WHERE id = %s", (new_id,)).fetchone()
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO mailbox (title, body, sender, is_read, created_at)
+                VALUES (?, ?, ?, 0, ?)
+                """,
+                (clean_title, clean_body, clean_sender, now_iso),
+            )
+            row = conn.execute("SELECT * FROM mailbox WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return dict(row)
+
+
+def mark_mailbox_read() -> int:
+    """Mark all unread mailbox messages as read and return updated row count."""
+    with get_conn() as conn:
+        cur = conn.execute("UPDATE mailbox SET is_read = 1 WHERE is_read = 0")
+        return int(cur.rowcount or 0)

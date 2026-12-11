@@ -16,7 +16,9 @@ from pydantic import BaseModel, Field
 
 from app.db import (
     add_feedback,
+    add_mailbox_message,
     clear_messages,
+    count_unread_mailbox,
     create_flashcard,
     create_task,
     delete_flashcard,
@@ -27,8 +29,10 @@ from app.db import (
     init_db,
     list_feedback,
     list_flashcards,
+    list_mailbox,
     list_tasks,
     load_env_file,
+    mark_mailbox_read,
     save_schedule_config,
     update_flashcard_mastery,
     update_task,
@@ -155,6 +159,12 @@ class SettingsUpdate(BaseModel):
 class FeedbackCreate(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
     source: str = Field(default="web", max_length=40)
+
+
+class MailboxCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=300)
+    body: str = Field(..., min_length=1, max_length=6000)
+    sender: str = Field(default="dev", max_length=60)
 
 
 class SetWebhookRequest(BaseModel):
@@ -397,6 +407,35 @@ def api_create_feedback(req: FeedbackCreate) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     notified = send_feedback_whatsapp_alert(item)
     return {"feedback": item, "notified": notified}
+
+
+# --- Developer Mailbox Endpoints ---
+
+
+@app.get("/api/mailbox")
+def api_list_mailbox(limit: int = Query(default=30, ge=1, le=200)) -> dict[str, Any]:
+    init_db()
+    return {
+        "messages": list_mailbox(limit=limit),
+        "unread_count": count_unread_mailbox(),
+    }
+
+
+@app.post("/api/mailbox")
+def api_create_mailbox_message(req: MailboxCreate) -> dict[str, Any]:
+    init_db()
+    try:
+        item = add_mailbox_message(title=req.title, body=req.body, sender=req.sender)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"message": item, "unread_count": count_unread_mailbox()}
+
+
+@app.post("/api/mailbox/read")
+def api_mark_mailbox_read() -> dict[str, Any]:
+    init_db()
+    marked = mark_mailbox_read()
+    return {"ok": True, "marked_read": marked, "unread_count": 0}
 
 
 # --- Telegram Webhook Endpoints ---

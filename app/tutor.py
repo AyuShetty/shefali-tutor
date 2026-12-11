@@ -18,9 +18,11 @@ from app.db import (
     create_task,
     delete_task,
     get_messages,
+    get_meta,
     get_schedule_config,
     list_tasks,
     load_env_file,
+    set_meta,
     update_task,
 )
 from app.scheduler import auto_reschedule_missed
@@ -111,6 +113,7 @@ def _build_system_prompt(mode: str, subject: str = "") -> str:
     """Build the personalized RGUHS 3rd Year MBBS BGS Global system prompt."""
     cfg = get_schedule_config()
     textbooks = cfg.get("textbooks", {})
+    reminder_pref = get_meta("reminder_preference") or "Not set yet"
     pending_tasks = list_tasks(status="pending")[:12]
     missed_tasks = list_tasks(status="missed")[:8]
 
@@ -134,6 +137,7 @@ def _build_system_prompt(mode: str, subject: str = "") -> str:
 - **Current Posting:** {cfg.get('current_posting', 'Clinical Posting')}
 - **College Timings:** {cfg.get('college_timings', '8:30 AM - 4:00 PM')}
 - **Next Internal Exam Date:** {cfg.get('next_internal_date') or 'Upcoming'}
+- **Telegram Reminder Preference:** {reminder_pref}
 - **Study Focus Subject Hint:** {subject or 'Auto-detect from question'}
 
 ### Authoritative RGUHS Textbooks (ALWAYS ground your answers & cite these!)
@@ -168,7 +172,9 @@ If Shefali asks in natural language to **add a task**, **mark a task done or mis
   `<!--ACTION:{{"type":"delete_task","task_id":123,"title":"..."}}-->`
 - Reschedule missed tasks:
   `<!--ACTION:{{"type":"reschedule_missed"}}-->`
-Only append an `<!--ACTION:...-->` block when Shefali explicitly asks to manage her checklist/tasks. Use JSON `null` (not string `"null"`) when `due_date` is omitted.
+- Save Telegram reminder preference (if Shefali tells you how or when she wants to be reminded on Telegram):
+  `<!--ACTION:{{"type":"set_reminder_pref","preference":"..."}}-->`
+Only append an `<!--ACTION:...-->` block when Shefali explicitly asks to manage her checklist/tasks or specifies her reminder preference. Use JSON `null` (not string `"null"`) when `due_date` is omitted.
 """
 
     if mode == "crisis":
@@ -502,6 +508,13 @@ def _execute_chat_action(payload: dict[str, Any]) -> dict[str, Any] | None:
         mark_today = bool(payload.get("mark_today_missed", False))
         res = auto_reschedule_missed(mark_today_missed=mark_today, include_overdue=True)
         return {"type": "reschedule_missed", "ok": True, "rescheduled_count": res["rescheduled_count"]}
+
+    if action_type in {"set_reminder_pref", "set_reminder_preference"}:
+        pref = str(payload.get("preference") or payload.get("value") or "").strip()
+        if not pref:
+            return {"type": "set_reminder_pref", "ok": False, "reason": "empty_preference"}
+        set_meta("reminder_preference", pref)
+        return {"type": "set_reminder_pref", "ok": True, "preference": pref}
 
     return {"type": action_type, "ok": False, "reason": "unknown_action"}
 
